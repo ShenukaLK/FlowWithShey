@@ -1,0 +1,41 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {randomUUID} from 'node:crypto'
+import {summary,available} from './view.js'
+
+test('student privacy, pending requests, last place, cancellation and page controls',async t=>{
+ const dir=mkdtempSync(tmpdir()+'/shey-'),password=randomUUID(),port=33819
+ const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:port,DATA_DIR:dir,ADMIN_PASSWORD:password,NODE_ENV:'test'}})
+ t.after(()=>{child.kill();rmSync(dir,{recursive:true,force:true})})
+ const url='http://127.0.0.1:'+port
+ for(let i=0;i<50;i++){
+  try{await fetch(url+'/health');break}catch{await new Promise(r=>setTimeout(r,50))}
+ }
+ let cookie=''
+ const send=(path,b)=>fetch(url+path,{method:'POST',headers:{cookie,'X-Flow':'1','content-type':'application/json'},body:JSON.stringify(b)})
+ assert.equal((await send('/save',{})).status,401)
+ cookie=(await send('/login',{password})).headers.get('set-cookie').split(';')[0]
+ const get=async()=>await (await fetch(url+'/manage',{headers:{cookie}})).json()
+ let d=await get()
+ const save=async b=>{const r=await send('/save',{version:d.version,...b});assert.equal(r.status,200);d=await r.json()}
+ d.settings.whatsapp='12025550123'
+ d.pages.contact=false
+ await save({action:'settings',settings:d.settings,pages:d.pages})
+ assert.equal((await fetch(url+'/contact')).status,404)
+ const x=d.slots.find(x=>available(x)&&x.capacity===1)
+ const book=phone=>send('/book',{name:'Test',id:x.id,snapshot:summary(x),phone,note:''})
+ assert.equal((await book('12025550124')).status,200)
+ assert.equal((await book('12025550124')).status,400)
+ assert.equal((await book('12025550125')).status,200)
+ assert.ok(!(await (await fetch(url+'/data')).text()).includes('12025550125'))
+ d=await get()
+ const results=await Promise.all(d.requests.map(r=>send('/save',{action:'request',id:r.id,status:'Confirmed',version:d.version})))
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+ assert.equal((await book('12025550126')).status,409)
+ d=await get()
+ await save({action:'request',id:d.requests.find(r=>r.status==='Confirmed').id,status:'Cancelled'})
+ assert.equal((await book('12025550126')).status,200)
+})

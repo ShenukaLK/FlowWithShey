@@ -1,0 +1,140 @@
+import http from 'node:http'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync,mkdirSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import {today,shift,render,labels,visible,available,esc,summary} from './view.js'
+const {DATA_DIR='data',ADMIN_PASSWORD='',SITE_URL='',PORT=3000}=process.env
+mkdirSync(DATA_DIR,{recursive:true})
+const db=new DatabaseSync(DATA_DIR+'/flow.sqlite')
+db.exec('CREATE TABLE IF NOT EXISTS site(id INTEGER PRIMARY KEY, value TEXT)')
+function seed(){
+ const slots=[]
+ for(const c of JSON.parse(readFileSync('seed.json'))){
+  const offset=(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(c.day)-new Date(today()).getUTCDay()+7)%7
+  for(let w=0;w<4;w++){
+   const type=c.id==='private-1on1'?'Private':'Class'
+   slots.push({id:randomUUID(),type,date:shift(today(),offset+w*7),time:[c.startHour24,c.startMinute].map(x=>String(x).padStart(2,'0')).join(':'),minutes:c.durationMinutes,title:c.title,teacher:c.instructor,place:c.delivery||'Colombo',price:c.price,capacity:c.totalSpots,booked:w?0:c.bookedSpots,status:!w&&c.status==='fully_booked'?'Fully booked':'Open',description:c.description})
+  }
+ }
+ return {version:1,slots,requests:[],settings:{whatsapp:'',email:'',instagram:'',location:'Colombo, Sri Lanka',headline:'Find your flow.',intro:'Join me in Colombo or online for yoga, breathwork and a little time to yourself.',services:'Vinyasa & Ashtanga\nBuild strength and explore a steady rhythm, one breath at a time. I’ll offer variations as we go.\n\nYin & Restorative\nSettle into longer holds with blankets, blocks and plenty of time to get comfortable.\n\nPrivate yoga\nPractise one to one with me, in person or on Zoom. We’ll choose the pace and poses together.',pricing:'Online group class · LKR 2,000\nPrivate online session · LKR 5,000\nFour online group classes · LKR 7,500\n\nStudio prices are listed by class below.',instructor:'Hi, I’m Shey. I’ve been practising yoga for over 20 years and teaching for a decade. My first love is Ashtanga, and I’m just as happy getting you settled on a bolster for a long, quiet rest.\n\nI’ve taught over 7,500 hours of yoga. If you’re new, tell me when you arrive. We’ll find a way into the practice that works for you.',workshops:'Join me for longer practices and weekend workshops in Colombo.',contact:'New to yoga or unsure which class to try? Tell me a little about what you’re looking for.',schedule:'All times are in Sri Lanka time (GMT+5:30).'},pages:Object.fromEntries(Object.keys(labels).map(k=>[k,true]))}
+}
+let state=JSON.parse(db.prepare('SELECT value FROM site WHERE id=1').get()?.value||'null')||seed()
+const clients=new Set(),sessions=new Map(),rates=new Map()
+function commit(next){
+ next.version++
+ db.prepare('INSERT OR REPLACE INTO site VALUES(1,?)').run(JSON.stringify(next))
+ state=next
+ for(const r of clients)r.write('data: '+state.version+'\n\n')
+}
+state.lastEdit=state.version+1;commit(state)
+setInterval(()=>{for(const r of clients)r.write(': pulse\n\n')
+ for(const m of [sessions,rates])for(const [k,v] of m)if(v.until<Date.now())m.delete(k)
+},20000).unref()
+const check=(ok,msg='Check the fields and try again.',code=400)=>{if(!ok)throw Object.assign(Error(msg),{code})}
+const validPhone=n=>/^[1-9]\d{7,14}$/.test(n)&&n!=='94770000000'
+function publicData(){
+ const {settings,pages,version,slots}=state
+ const s={...settings}
+ for(const k in pages)if(!pages[k])delete s[k]
+ if(!pages.contact)for(const k of ['email','instagram','location'])delete s[k]
+ return {settings:s,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+}
+const files={'/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
+http.createServer(async(req,res)=>{
+ const send=(data,type='application/json',status=200)=>{res.writeHead(status,{'Content-Type':type+(type==='image/webp'?'':'; charset=utf-8')});res.end(type==='application/json'?JSON.stringify(data):data)}
+ res.setHeader('Cache-Control','no-store')
+ res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Referrer-Policy','no-referrer')
+ try{
+ const path=req.url.split('?')[0],key=path.slice(1),prod=process.env.NODE_ENV==='production'
+ const base=(SITE_URL||(process.env.RAILWAY_PUBLIC_DOMAIN?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'')).replace(/\/$/,'')
+ const token=req.headers.cookie?.match(/(?:^|; *)flow=([\w-]+)/)?.[1]
+ const auth=sessions.get(token)?.until>Date.now()
+ if(req.method==='POST'){
+  check(req.headers['content-type']==='application/json'&&req.headers['x-flow']==='1','Unsupported request',403)
+  let raw='';req.setEncoding('utf8')
+  for await(const chunk of req){raw+=chunk;check(raw.length<3000000)}
+  const b=JSON.parse(raw)
+  if(path==='/login'||path==='/book'){
+   const ip=path+(req.headers['x-forwarded-for']?.split(',').at(-1)||req.socket.remoteAddress)
+   let rate=rates.get(ip)||{n:0,until:Date.now()+600000};rates.set(ip,rate)
+   check(++rate.n<=15,'Please try again in ten minutes.',429)
+  }
+  if(path==='/login'){
+   check(ADMIN_PASSWORD.length>=14&&b.password===ADMIN_PASSWORD,'Check the password or server configuration.',401)
+   const id=randomUUID(); sessions.set(id,{until:Date.now()+28800000})
+   res.setHeader('Set-Cookie','flow='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'+(prod?'; Secure':''))
+   return send(true)
+  }
+  if(path==='/book'){
+   const x=state.slots.find(x=>x.id===b.id)
+   check(x&&visible(x,state.pages)&&available(x)&&b.snapshot===summary(x),'This session has changed. Please select it again.',409)
+   check(validPhone(state.settings.whatsapp),'Booking is not open yet.')
+   check(typeof b.name==='string'&&b.name.trim()&&b.name.length<=80&&/^\+?[\d ()-]{7,25}$/.test(b.phone)&&b.phone.replace(/\D/g,'').length>=7&&typeof b.note==='string'&&b.note.length<=400)
+   const phone=b.phone.replace(/\D/g,'')
+   const old=state.requests.find(r=>r.slot===x.id&&r.phone===phone&&r.status!=='Cancelled')
+   check(!old,'You already requested this session. Please contact Shey.')
+   const id=randomUUID(),details=summary(x)
+   const r={id,slot:x.id,details,name:b.name.trim(),phone,note:b.note,status:'Pending',created:new Date().toISOString()}
+   commit({...state,requests:[r,...state.requests]})
+   return send({link:'https://wa.me/'+state.settings.whatsapp+'?text='+encodeURIComponent('Hi Shey, could I book '+details+'?\n'+r.name+' · '+b.phone+'\n'+b.note+'\nReference '+id.slice(0,8))})
+  }
+  check(auth,'Please sign in again.',401)
+  if(path==='/logout'){sessions.delete(token);return send(true)}
+  check(path==='/save'&&b.version>=(state.lastEdit||state.version)&&b.version<=state.version,'New activity. Reload before saving to avoid overwriting changes.',409)
+  const next=structuredClone(state)
+  if(b.action==='settings'){
+   for(const k in state.settings)check(typeof b.settings[k]==='string'&&b.settings[k].length<=5000)
+   check(!b.settings.whatsapp||validPhone(b.settings.whatsapp),'Use country code and digits only.')
+   check(!b.settings.instagram||/^https:\/\/(www\.)?instagram\.com\//i.test(b.settings.instagram),'Enter a full Instagram URL.')
+   for(const k in labels)check(typeof b.pages[k]==='boolean')
+   next.settings=b.settings;next.pages=b.pages
+  }else if(b.action==='request'){
+   const r=next.requests.find(r=>r.id===b.id);check(r)
+   const x=next.slots.find(x=>x.id===r.slot)
+   if(b.status==='Confirmed'){
+    check(r.status==='Pending'&&x?.status==='Open'&&x.booked<x.capacity,'No available spaces.')
+    x.booked++
+   }else if(b.status==='Cancelled'){
+    if(r.status==='Confirmed')x.booked--
+   }else if(b.status==='Delete'){
+    check(r.status!=='Confirmed');next.requests=next.requests.filter(q=>q!==r)
+   }else check(false)
+   r.status=b.status
+  }else{
+   const i=next.slots.findIndex(x=>x.id===b.id)
+   const active=next.requests.filter(r=>r.slot===b.id&&r.status!=='Cancelled')
+   if(b.action==='delete'){
+    check(i>=0&&!active.length,'Cancel active bookings first.');next.slots.splice(i,1)
+   }else{
+    check(b.action==='slot')
+    const x=b.slot
+    check(['Class','Private','Workshop'].includes(x.type)&&['Open','Fully booked','No class','Hidden'].includes(x.status))
+    check(/^\d{4}-\d\d-\d\d$/.test(x.date)&&shift(x.date,0)===x.date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time))
+    check(['title','place','teacher','description'].every(k=>typeof x[k]==='string'&&x[k].length<5000)&&x.title.trim())
+    check([x.price,x.minutes,x.capacity,x.booked].every(n=>Number.isSafeInteger(n)&&n>=0)&&x.minutes&&x.capacity&&x.booked<=x.capacity&&x.booked>=active.filter(r=>r.status==='Confirmed').length,'Check capacity and confirmed places.')
+    x.id=i<0?randomUUID():b.id
+    if(i<0)next.slots.push(x);else next.slots[i]=x
+   }
+  }
+  next.lastEdit=state.version+1;commit(next);return send(state)
+ }
+ if(Object.hasOwn(files,path)){res.setHeader('Cache-Control','public,max-age=0,must-revalidate');return send(readFileSync('.'+path),files[path])}
+ if(path==='/health')return send(true)
+ if(path==='/data')return send(publicData())
+ if(path==='/manage')return auth?send(state):send(null)
+ if(path==='/live'){
+  res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'})
+  res.write('data: '+state.version+'\n\n');clients.add(res);res.on('close',()=>clients.delete(res));return
+ }
+ if(path==='/robots.txt')return send('User-agent: *\nDisallow: /admin\n'+(base?'Sitemap: '+base+'/sitemap.xml':''),'text/plain')
+ if(path==='/sitemap.xml')return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+(base?['',...Object.keys(labels).filter(k=>state.pages[k])].map(k=>'<url><loc>'+esc(base+'/'+k)+'</loc></url>').join(''):'')+'</urlset>','application/xml')
+ const admin=key==='admin'
+ if(key&&!admin&&!(Object.hasOwn(labels,key)&&state.pages[key]))return send('Page unavailable','text/plain',404)
+ const data=publicData(),title=key?(admin?'Studio admin':labels[key]+' | Flow with Shey · Yoga in Colombo'):'Flow with Shey | Yoga Classes in Colombo & Online'
+ const desc=esc((data.settings[key]||data.settings.intro).slice(0,160))
+ const schema=JSON.stringify({'@context':'https://schema.org','@type':'WebSite',name:'Flow with Shey',url:base||undefined,description:data.settings.intro}).replaceAll('<','\\u003c')
+ send(`<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">${admin||!base?'<meta name="robots" content="noindex">':'<link rel="canonical" href="'+esc(base+path)+'"><meta property="og:image" content="'+esc(base)+'/hero.webp">'}<script type="application/ld+json">${schema}</script><link rel="stylesheet" href="/style.css"><body><main>${admin?'':render(data,key)}</main><dialog></dialog><script type="module" src="/${admin?'admin':'app'}.js"></script></body></html>`,'text/html')
+ }catch(e){if(!res.headersSent)send({error:typeof e.code==='number'?e.message:'Unable to process request.'},'application/json',typeof e.code==='number'?e.code:400)}
+}).listen(PORT)
