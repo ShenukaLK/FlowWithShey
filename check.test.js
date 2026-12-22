@@ -22,10 +22,23 @@ test('student privacy, pending requests, last place, cancellation and page contr
  let d=await get()
  const save=async b=>{const r=await send('/save',{version:d.version,...b});assert.equal(r.status,200);d=await r.json()}
  d.settings.whatsapp='12025550123'
+ d.settings.instagram='https://instagram.com/yoga-test'
+ d.settings.facebook='https://www.facebook.com/yoga-test'
+ d.settings.whatsappUrl='https://wa.me/12025550198'
+ await save({action:'settings',settings:d.settings,pages:d.pages})
+ const contact=await (await fetch(url+'/contact')).text()
+ for(const link of [d.settings.instagram,d.settings.facebook,d.settings.whatsappUrl]){
+  assert.equal(contact.split('href="'+link+'"').length-1,2)
+ }
+ assert.equal((await send('/save',{action:'settings',settings:{...d.settings,facebook:'https://example.org/test'},pages:d.pages,version:d.version})).status,400)
+ d.settings.whatsappUrl=''
  d.pages.contact=false
  await save({action:'settings',settings:d.settings,pages:d.pages})
  assert.equal((await fetch(url+'/contact')).status,404)
  const x=d.slots.find(x=>available(x)&&x.capacity===1)
+ const homepage=await (await fetch(url)).text()
+ assert.ok(homepage.includes('href="https://wa.me/'+d.settings.whatsapp+'"'))
+ assert.ok(homepage.includes('href="'+d.settings.facebook+'"'))
  const yesterday=shift(today(),-1)
  await save({action:'slot',slot:{...x,date:yesterday,title:'Past class'}})
  const old=(await (await fetch(url+'/data')).json()).slots.find(s=>s.title==='Past class')

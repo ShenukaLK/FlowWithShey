@@ -27,7 +27,7 @@ function commit(next){
  state=next
  for(const r of clients)r.write('data: '+state.version+'\n\n')
 }
-state.settings={showFormat:true,showLocation:true,showNote:true,showEmail:true,...state.settings}
+state.settings={facebook:'',whatsappUrl:'',showFormat:true,showLocation:true,showNote:true,showEmail:true,...state.settings}
 for(const x of state.slots){
  if(!x.mode&&x.place.includes('Zoom')){x.mode='Both';x.place='Colombo'}
  x.mode??='In person'
@@ -74,9 +74,10 @@ function publicData(){
  s.automated=channels.whatsapp
  s.accepting=!!(s.whatsapp||s.email)
  s.brandImage=state.brandImage||''
+ s.socialChat=s.whatsappUrl||(s.whatsapp?'https://wa.me/'+s.whatsapp:'')
  if(!pages.contact)delete s.whatsapp
  for(const k in pages)if(!pages[k])delete s[k]
- if(!pages.contact)for(const k of ['email','instagram','location'])delete s[k]
+ if(!pages.contact)for(const k of ['email','location'])delete s[k]
  return {settings:s,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 }
 const files={'/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
@@ -140,7 +141,18 @@ http.createServer(async(req,res)=>{
    check(!b.settings.email||validEmail(b.settings.email),'Please enter a valid studio email.')
    for(const k in state.settings)check(typeof state.settings[k]==='boolean'?typeof b.settings[k]==='boolean':typeof b.settings[k]==='string'&&b.settings[k].length<=5000)
    check(!b.settings.whatsapp||validPhone(b.settings.whatsapp),'Use country code and digits only.')
-   check(!b.settings.instagram||/^https:\/\/(www\.)?instagram\.com\//i.test(b.settings.instagram),'Enter a full Instagram URL.')
+   for(const [key,name,hosts] of [
+    ['instagram','Instagram',['instagram.com']],
+    ['facebook','Facebook',['facebook.com','fb.com','fb.me']],
+    ['whatsappUrl','WhatsApp',['wa.me','whatsapp.com']]
+   ]){
+    const value=b.settings[key].trim()
+    if(value){
+     const link=URL.parse(value)
+     check(link&&link.protocol==='https:'&&!link.username&&!link.password&&!link.port&&hosts.some(h=>link.hostname===h||link.hostname.endsWith('.'+h))&&link.pathname.length>1,'Enter a full HTTPS '+name+' link.')
+    }
+    b.settings[key]=value
+   }
    for(const k in labels)check(typeof b.pages[k]==='boolean')
    next.settings=b.settings;next.pages=b.pages
   }else if(b.action==='request'){
