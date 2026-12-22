@@ -44,3 +44,9 @@ Use this template body with the numbered variables in the same order. Supply sam
 Use a full international number for each student. Local numbers beginning with 0 and containing ten digits are treated as Sri Lankan. Student WhatsApp notifications require the student's opt-in. When Twilio is unconfigured, students can instead send the prefilled WhatsApp chat to the studio. Student email needs the email field enabled. The studio receives notifications at the contacts in Website settings. Zoom links are included only on confirmation of online attendance. Enter them in the private Zoom field before confirming.
 
 Check Requests for each provider's status. Accepted indicates the API accepted a send request. Inspect Resend or Twilio logs for delivery. Check provider means an attempt failed or was interrupted. Check logs before retrying to avoid duplicate sends. Retry notifications sends the current booking status only. For urgent changes or unavailable channels contact students directly. Before launch, test with your own contact details and check provider spending limits.
+
+## Overview and past sessions
+
+The dashboard shows upcoming sessions, booked places, booking value at current listed rates and pending requests. The pending count covers all dates. Date and class filters narrow the appointment cards. Open a roster for named requests and manual totals. Listing value is an estimate, not a record of payments.
+
+The calendar shows the previous four weeks of saved classes. Booking closes at the session start in Asia/Colombo. A closed class offers a call and a prefilled WhatsApp chat using the studio number from Website settings, including when the Contact page is hidden. With no number saved, students are prompted to select another date.

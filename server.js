@@ -3,7 +3,7 @@ import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,mkdirSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
-import {today,shift,render,labels,visible,available,esc,summary} from './view.js'
+import {passed,earliest,today,shift,render,labels,visible,available,esc,summary} from './view.js'
 const {DATA_DIR='data',ADMIN_PASSWORD='',SITE_URL='',PORT=3000}=process.env
 mkdirSync(DATA_DIR,{recursive:true})
 const db=new DatabaseSync(DATA_DIR+'/flow.sqlite')
@@ -77,7 +77,7 @@ function publicData(){
  if(!pages.contact)delete s.whatsapp
  for(const k in pages)if(!pages[k])delete s[k]
  if(!pages.contact)for(const k of ['email','instagram','location'])delete s[k]
- return {settings:s,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=today()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+ return {settings:s,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 }
 const files={'/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
 http.createServer(async(req,res)=>{
@@ -109,6 +109,7 @@ http.createServer(async(req,res)=>{
   }
   if(path==='/book'){
    const x=state.slots.find(x=>x.id===b.id)
+   if(x&&visible(x,state.pages)&&passed(x))return send({closed:true,phone:state.settings.whatsapp},'application/json',409)
    check(x&&visible(x,state.pages)&&available(x)&&b.snapshot===summary(publishSlot(x)),'This session has changed. Please select it again.',409)
    const prefs=state.settings
    check(prefs.whatsapp||prefs.email,'Booking is not open yet.')
@@ -192,6 +193,7 @@ http.createServer(async(req,res)=>{
   return send(Buffer.from(img.split(',')[1],'base64'),'image/webp')
  }
  if(path==='/health')return send(true)
+ if(path==='/closed-contact')return send({phone:state.settings.whatsapp})
  if(path==='/data')return send(publicData())
  if(path==='/manage')return auth?send(adminData()):send(null)
  if(path==='/live'){

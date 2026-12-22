@@ -1,4 +1,4 @@
-import {labels,esc,today,shift,summary} from './view.js'
+import {passed,money,labels,esc,today,shift,summary} from './view.js'
 const m=document.querySelector('main'),dlg=document.querySelector('dialog')
 m.className='wrap admin'
 let data=await (await fetch('/manage')).json(),tab='Overview',date='',past=false
@@ -45,6 +45,8 @@ async function imageFile(file,limit){
 }
 function tutorial(){
  const help=[
+ ['Using your dashboard','Switch between Today, Next 7 days and All upcoming. Select a date or session type to narrow the cards. View roster opens named requests and the count of manually booked places. Tap All pending to review outstanding requests across every date. The booking value is an estimate at listed rates.'],
+ ['Closed bookings','At the Colombo start time the booking button changes to Closed. Students can tap it to call or WhatsApp the number saved in Website settings, even when the Contact page is hidden. The calendar includes the last four weeks of saved sessions.'],
  ['Your first visit','Open Website settings. Add the WhatsApp number with country code, and an email for the studio. Save, then open View site to check your changes. Keep your Railway password private. Sign out after using a shared device.'],
  ['Schedule a class or workshop','Choose Schedule → Add session. Select Class, Private or Workshop. Enter the title, instructor, date, start time in Colombo, duration in minutes, LKR price and a short description. A private appointment normally has capacity 1. Save session to publish.'],
  ['Read the calendar','The week starts on Monday. Classes before 10 am appear under Morning, from 10 am under Daytime and from 5 pm under Evening. Tap a day to isolate it. Full week clears the filters. On phones, scroll through the daily cards.'],
@@ -61,9 +63,50 @@ function tutorial(){
  ]
  return help.map(([q,a],i)=>`<details ${!i?'open':''}><summary>${i+1}. ${q}</summary><p>${a}</p></details>`).join('')
 }
+let scope='week',kind='All',focusDate='',limit=6,roster='',inbox='All'
+const labelDate=(d,opts)=>new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',...opts})
 function overview(){
- const sessions=data.slots.filter(x=>x.date===today()&&x.status!=='Hidden').sort((a,b)=>a.time.localeCompare(b.time))
- return `<p>How are you feeling today?</p><div class="actions"><button data-a="new">+ Add session</button><button data-a="Requests">Review requests</button></div><h3>Today · ${today()}</h3>${sessions.map(x=>`<div class="item between"><div><b>${x.time} · ${esc(x.title)}</b><br>${x.booked} of ${x.capacity} booked · ${esc(x.status)}</div><button class="light" data-a="edit" data-id="${x.id}">Edit</button></div>`).join('')||'<p>No sessions today.</p>'}`
+ const now=today()
+ const week=Array.from({length:7},(_,i)=>shift(now,i))
+ const upcoming=data.slots.filter(x=>!passed(x)&&!['No class','Hidden'].includes(x.status)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))
+ const pending=data.requests.filter(r=>r.status==='Pending')
+ const period=upcoming.filter(x=>scope==='all'||(scope==='week'?week.includes(x.date):now===x.date))
+ const total=k=>period.reduce((n,x)=>n+x[k],0)
+ const booked=total('booked'),capacity=total('capacity')
+ const value=period.reduce((n,x)=>n+x.booked*x.price,0)
+ const shown=period.filter(x=>(!focusDate||focusDate===x.date)&&(kind==='All'||x.type===kind))
+ const trouble=data.requests.filter(r=>Object.values(r.delivery||{}).includes('Check provider')).length
+ const options=(items,active,action)=>items.map(([v,label])=>`<button data-a="${action}" data-id="${v}" aria-pressed="${active===v}">${label}</button>`).join('')
+ const dayButtons=week.map(d=>{
+  const n=upcoming.filter(x=>x.date===d).length
+  return `<button data-a="day" data-id="${d}" aria-pressed="${d===focusDate}">${labelDate(d,{weekday:'short'})}<strong>${d.slice(8)}</strong><span>${n||'–'}</span></button>`
+ }).join('')
+ function card(x){
+  const people=data.requests.filter(r=>r.slot===x.id&&r.status!=='Cancelled')
+  const waiting=people.filter(r=>r.status==='Pending').length
+  const full=x.status==='Fully booked'||x.booked===x.capacity
+  const when=x.date===now?'Today':x.date===shift(now,1)?'Tomorrow':labelDate(x.date,{weekday:'short',day:'numeric',month:'short'})
+  return `<div class="appt"><div class="between"><small>${when} · ${x.time}</small><span class="kind">${x.type}</span></div>
+  <h3>${esc(x.title)}</h3>
+  <div>${x.minutes} min · ${esc(x.teacher)} · ${money(x.price)}</div>
+  <div>${esc([x.mode==='Both'?'Online & in person':x.mode,x.mode==='Online'?'':x.place].filter(Boolean).join(' · '))}</div>
+  <div class="fill"><div class="between"><b>${x.booked} / ${x.capacity} booked</b><span>${full?'Fully booked':(x.capacity-x.booked)+' open'}</span></div><progress max="${x.capacity}" value="${x.booked}" aria-label="Booked places"></progress></div>
+  <div class="cardtools"><button data-a="guests" data-id="${x.id}">${waiting?waiting+' pending':'View roster'}</button><button class="light" data-a="edit" data-id="${x.id}">Edit</button>${x.zoom?`<a target="_blank" rel="noopener" href="${esc(x.zoom)}">Zoom ↗︎</a>`:''}</div></div>`
+ }
+ return `<div class="between"><p>${labelDate(now,{weekday:'long',day:'numeric',month:'long'})} · Colombo</p><button data-a="new">+ Add session</button></div>
+ <div class="seg">${options([['today','Today'],['week','Next 7 days'],['all','All upcoming']],scope,'period')}</div>
+ <div class="stats">
+ <button data-a="agenda">Sessions<strong>${period.length}</strong>See appointments ↓</button>
+ <button data-a="agenda">Places booked<strong>${booked} / ${capacity}</strong>${capacity?Math.round(booked*100/capacity)+'% filled':'No sessions'}</button>
+ <button data-a="pending">All pending<strong>${pending.length}</strong>Review requests →</button>
+ <div>Booking value · LKR<strong>${value.toLocaleString('en-GB')}</strong>Before discounts</div></div>
+ ${trouble?`<button class="light" data-a="issues">${trouble} bookings need a delivery check →</button>`:''}
+ <div id="agenda"><div class="between"><h3>Upcoming appointments</h3>${focusDate?'<button class="light" data-a="clearDay">Clear date</button>':''}</div>
+ ${scope==='week'?`<div class="strip">${dayButtons}</div><p class="hint">Sessions per day · Select a date to filter</p>`:''}
+ <div class="seg">${options([['All','All'],['Class','Group'],['Private','Private'],['Workshop','Workshops']],kind,'category')}</div>
+ <div class="cards">${shown.slice(0,limit).map(card).join('')||'<p>No appointments for this selection.</p>'}</div>
+ ${shown.length>limit?`<button class="light" data-a="more">Show more · ${shown.length-limit} left</button>`:''}</div>
+ <p class="hint">Booking value uses booked places at the listed price. Payments are not tracked. Counts include manual bookings and exclude pending requests.</p>`
 }
 function draw(){
  if(!data){m.innerHTML=`<div class="signin"><div><form id="login"><small>Flow with Shey &nbsp; / &nbsp; Studio</small><h1>Hi Shey,</h1><h2>How are you feeling today?</h2><p>Take a breath, then let’s look at your day.</p><label>Password<input name="password" type="password" autocomplete="current-password" required></label><output role="alert"></output><button>Sign in →</button><a href="/">Back to website</a></form></div><img src="/hero.webp" alt=""></div>`;return}
@@ -74,10 +117,15 @@ function schedule(){
  return `<div class="actions"><button data-a="new">+ Add session</button><input aria-label="Filter date" type="date" id="date" value="${date}"><button class="light" data-a="all">All dates</button><button class="light" data-a="past">${past?'Upcoming':'Past sessions'}</button></div><p>Times in Colombo. Duplicate a session to add it to another date. Contact booked students directly about changes.</p>`+data.slots.filter(x=>date?x.date===date:past?x.date<today():x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="item"><b>${x.date} · ${x.time} · ${esc(x.title)}</b><p>${x.type} · ${esc(x.mode)} · ${esc(x.place)} · ${x.booked}/${x.capacity} booked · ${x.status==='Open'&&x.booked===x.capacity?'Fully booked':x.status}</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button></div>`).join('')
 }
 function requests(){
- return data.requests.map(r=>{
+ const session=data.slots.find(x=>x.id===roster)
+ const rows=data.requests.filter(r=>(!roster||r.slot===roster)&&(inbox==='All'||(inbox==='Delivery'?Object.values(r.delivery||{}).includes('Check provider'):r.status===inbox)))
+ const manual=session?Math.max(0,session.booked-data.requests.filter(r=>r.slot===roster&&r.status==='Confirmed').length):0
+ return (session?`<div class="roster"><h3>${esc(session.title)}</h3>${session.date} · ${session.time}<p>${session.booked} / ${session.capacity} booked · ${manual} manually added without names</p><button data-a="Overview">← Back to overview</button> <button class="light" data-a="Requests">All requests</button></div>`:'')+
+ `<div class="seg">${['All','Pending','Confirmed','Cancelled','Delivery'].map(v=>`<button data-a="inbox" data-id="${v}" aria-pressed="${v===inbox}">${v}</button>`).join('')}</div>`+
+ (rows.map(r=>{
  const x=data.slots.find(x=>x.id===r.slot)
- return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)} · ${esc(r.phone)}</h3><p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
- }).join('')||'<p>No booking requests yet.</p>'
+ return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)}</h3><a href="tel:+${esc(r.phone)}">+${esc(r.phone)}</a> · <a href="https://wa.me/${esc(r.phone)}" target="_blank" rel="noopener">WhatsApp ↗︎</a><p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
+ }).join('')||'<p>No matching booking requests.</p>')
 }
 function edit(id,copy){
  const x={...(data.slots.find(y=>y.id===id)||{type:'Class',date:date||today(),time:'08:00',minutes:60,teacher:'Shey',place:'Colombo',price:2500,capacity:12,booked:0,status:'Open'})}
@@ -120,11 +168,25 @@ m.onsubmit=async e=>{
 }
 m.onchange=e=>{if(e.target.id==='date'){date=e.target.value;draw()}}
 m.onclick=async e=>{
- const {a,id}=e.target.dataset
+ const {a,id}=e.target.closest("[data-a]")?.dataset||{}
  if(!a)return
  if(a==='out'){await post('logout',{});location.reload();return}
  if(['new','edit','copy'].includes(a))return edit(id,a==='copy')
- if(tabs.includes(a)){const next=await (await fetch('/manage')).json();if(!next)return location.reload();data=next;tab=a;window.scrollTo(0,0)}
+ if(a==='agenda'){document.getElementById('agenda').scrollIntoView();return}
+ if(['pending','guests','issues'].includes(a)){
+  roster=a==='guests'?id:''
+  inbox=a==='pending'?'Pending':a==='issues'?'Delivery':'All'
+  tab='Requests';draw();window.scrollTo(0,0);return
+ }
+ if(a==='inbox'){inbox=id;draw();return}
+ if(['category','period','day','clearDay','more'].includes(a)){
+  if(a==='period'){scope=id;focusDate='';kind='All'}
+  if(a==='category')kind=id
+  if(a==='day'||a==='clearDay')focusDate=id&&id!==focusDate?id:''
+  limit=a==='more'?limit+6:6
+  draw();return
+ }
+ if(tabs.includes(a)){roster='';inbox='All';const next=await (await fetch('/manage')).json();if(!next)return location.reload();data=next;tab=a;window.scrollTo(0,0)}
  else if(a==='all'){date='';past=false}
  else if(a==='past'){past=!past;date=''}
  else {if(confirm(a+' · Update this request?'))save({id,action:'request',status:a});return}
@@ -138,3 +200,4 @@ if(data)new EventSource('/live').onmessage=async e=>{
  if(!latest)return location.reload()
  if(!dlg.open&&!['Website settings','Logos'].includes(tab)&&latest.version>data.version){data=latest;draw()}
 }
+setInterval(()=>{if(data&&tab==='Overview'&&!dlg.open&&!document.hidden)draw()},60000)

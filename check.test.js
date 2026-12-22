@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {randomUUID} from 'node:crypto'
-import {summary,available} from './view.js'
+import {summary,available,today,shift} from './view.js'
 
 test('student privacy, pending requests, last place, cancellation and page controls',async t=>{
  const dir=mkdtempSync(tmpdir()+'/shey-'),password=randomUUID(),port=33819
@@ -26,6 +26,18 @@ test('student privacy, pending requests, last place, cancellation and page contr
  await save({action:'settings',settings:d.settings,pages:d.pages})
  assert.equal((await fetch(url+'/contact')).status,404)
  const x=d.slots.find(x=>available(x)&&x.capacity===1)
+ const yesterday=shift(today(),-1)
+ await save({action:'slot',slot:{...x,date:yesterday,title:'Past class'}})
+ const old=(await (await fetch(url+'/data')).json()).slots.find(s=>s.title==='Past class')
+ assert.equal(old.date,yesterday)
+ assert.equal(available(old),false)
+ const closed=await send('/book',{id:old.id,snapshot:summary(old)})
+ assert.equal(closed.status,409)
+ assert.deepEqual(await closed.json(),{closed:true,phone:d.settings.whatsapp})
+ assert.equal((await get()).requests.length,0)
+ d.settings.whatsapp='12025550144'
+ await save({action:'settings',settings:d.settings,pages:d.pages})
+ assert.equal((await (await fetch(url+'/closed-contact')).json()).phone,d.settings.whatsapp)
  const book=phone=>send('/book',{email:'test@example.org',mode:'In person',name:'Test',id:x.id,snapshot:summary(x),phone,note:''})
  assert.equal((await book('12025550124')).status,200)
  assert.equal((await book('12025550124')).status,400)

@@ -3,7 +3,7 @@ export const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;')
 export const today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
 export const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
 export const visible=(x,p)=>x.status!=='Hidden'&&p[x.type==='Workshop'?'workshops':'schedule']
-const passed=x=>Date.parse(x.date+'T'+x.time+':00+05:30')<=Date.now()
+export const passed=x=>Date.parse(x.date+'T'+x.time+':00+05:30')<=Date.now()
 export const available=x=>!passed(x)&&x.status==='Open'&&x.booked<x.capacity
 export const money=n=>'LKR '+n.toLocaleString('en-US')
 const day=(d,opt)=>new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',...opt})
@@ -11,6 +11,7 @@ const time=x=>((Number(x.time.slice(0,2))+11)%12+1)+x.time.slice(2)+(parseInt(x.
 export const summary=x=>[x.title,x.date,time(x)+' SLST',x.minutes+' min',x.mode,x.place,x.teacher,money(x.price)].filter(Boolean).join(' · ')
 const defaultLogo=`<a class="brand" href="/"><svg viewBox="0 0 52 40" width="43" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="26" cy="6" r="4" fill="#be734e" stroke="none"/><path d="M26 35Q11 24 26 13Q41 24 26 35ZM26 35Q6 33 6 12Q21 14 26 35Q31 14 46 12Q46 33 26 35ZM26 35Q11 41 1 25L10 26M26 35Q41 41 51 25L42 26"/></svg>Flow <i>with</i> Shey</a>`
 export const monday=()=>shift(today(),-((new Date(today()).getUTCDay()+6)%7))
+export const earliest=()=>shift(monday(),-28)
 export function render(d,key,start=monday(),selected='',filter='All'){
  const {settings:s,pages:p,slots}=d
  const logo=s.brandImage?`<a href="/" class="brand"><picture><source media="(max-width:760px)" srcset="/logo-compact?v=${s.brandImage}"><img src="/logo-wide?v=${s.brandImage}" alt="Flow with Shey"></picture></a>`:defaultLogo
@@ -22,7 +23,7 @@ export function render(d,key,start=monday(),selected='',filter='All'){
  function row(x){
  const left=x.capacity-x.booked,open=available(x)
  const status=x.status==='No class'?'No class':passed(x)?'Closed':!open?'Fully booked':left+' '+(left===1?'space':'spaces')+' left'
- return `<article><div class="clock">${time(x)}<sub>${x.minutes} min</sub></div><div><h3>${esc(x.title)}</h3><sub>${esc([x.teacher,x.mode,x.place].filter(Boolean).join(' · '))}</sub><details><summary>Class details</summary><p>${esc(x.description)}</p></details></div><div><b>${money(x.price)}</b><sub class="${left<4||!open?'warm':''}">${status}</sub></div><button data-book="${esc(x.id)}" ${open?'':'disabled'}>${open?'Tap to book ↗︎':status}</button></article>`
+ return `<article><div class="clock">${time(x)}<sub>${x.minutes} min</sub></div><div><h3>${esc(x.title)}</h3><sub>${esc([x.teacher,x.mode,x.place].filter(Boolean).join(' · '))}</sub><details><summary>Class details</summary><p>${esc(x.description)}</p></details></div><div><b>${money(x.price)}</b><sub class="${left<4||!open?'warm':''}">${status}</sub></div><button data-book="${esc(x.id)}" ${open?'':status==='Closed'?'class="cutoff" aria-label="Booking closed · contact Shey"':'disabled'}>${open?'Tap to book ↗︎':status}</button></article>`
  }
  const dates=Array.from({length:7},(_,i)=>shift(start,i))
  const options=['All','Class','Private',...(p.workshops?['Workshop']:[])]
@@ -36,19 +37,19 @@ export function render(d,key,start=monday(),selected='',filter='All'){
   const end=time({time:String(Math.floor(ends/60)).padStart(2,'0')+':'+String(ends%60).padStart(2,'0')})
   const info=[x.mode==='Both'?'Online or in person':x.mode,x.place].filter(Boolean).join(' · ')
   const status=x.status==='No class'?'No class':passed(x)?'Closed':'Fully booked'
-  return `<div class="tile"><b>${esc(x.title)}</b>${info?'<em>'+esc(info)+'</em>':''}<div>${time(x)} – ${end}</div><span>${esc(x.teacher)}</span>${open&&left<=2?'<div class="warm">'+left+' left</div>':''}<button data-book="${esc(x.id)}" ${open?'':'disabled'}>${open?'Tap to book →':status}</button></div>`
+  return `<div class="tile"><b>${esc(x.title)}</b>${info?'<em>'+esc(info)+'</em>':''}<div>${time(x)} – ${end}</div><span>${esc(x.teacher)}</span>${open&&left<=2?'<div class="warm">'+left+' left</div>':''}<button data-book="${esc(x.id)}" ${open?'':status==='Closed'?'class="cutoff" aria-label="Booking closed · contact Shey"':'disabled'}>${open?'Tap to book →':status}</button></div>`
  }
  const subset=selected?[selected]:dates
  const grid=`<div class="calendar ${selected?'single':''}"><table aria-label="Weekly yoga timetable"><thead><tr><td></td>${subset.map(date=>`<th scope="col" class="${date===today()?'now':''}"><button data-day="${date}">${day(date,{weekday:'short'})}<span>${day(date,{day:'numeric',month:'short'})}</span></button></th>`).join('')}</tr></thead><tbody>${bands.map((name,i)=>`<tr><th scope="row">${name}</th>${subset.map(date=>`<td>${list.filter(x=>x.date===date&&band(x)===i).map(tile).join('')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
- const timetable=`<section class="wrap schedule" id="classes"><div class="between"><div><small>Practise with Shey</small><${key?'h1':'h2'}>Class schedule</${key?'h1':'h2'}></div><div class="controls"><button aria-label="Previous week" data-move="-7" ${start<=monday()?'disabled':''}>‹</button>${day(start,{day:'numeric',month:'short'})} – ${day(dates[6],{day:'numeric',month:'short',year:'numeric'})}<button aria-label="Next week" data-move="7">›</button></div></div><p>${esc(s.schedule)}</p><div class="days">${dates.map(date=>`<button data-day="${date}" aria-pressed="${date===selected}">${date===today()?'Today':day(date,{weekday:'short'})}<strong>${Number(date.slice(-2))}</strong></button>`).join('')}</div><div class="filters"><button data-day="" aria-pressed="${!selected}">Full week</button><button data-today="1">Today</button>${options.slice(1).map(k=>`<button data-type="${k}" aria-pressed="${filter===k}">${k==='Class'?'Group':k}</button>`).join('')}</div>${grid}<div class="mobileList">${groups(list)}</div>${list.length?'':'<p>No classes scheduled for this selection.</p>'}</section>`
+ const timetable=`<section class="wrap schedule" id="classes"><div class="between"><div><small>Practise with Shey</small><${key?'h1':'h2'}>Class schedule</${key?'h1':'h2'}></div><div class="controls"><button aria-label="Previous week" data-move="-7" ${start<=earliest()?'disabled':''}>‹</button>${day(start,{day:'numeric',month:'short'})} – ${day(dates[6],{day:'numeric',month:'short',year:'numeric'})}<button aria-label="Next week" data-move="7">›</button></div></div><p>${esc(s.schedule)}</p><div class="days">${dates.map(date=>`<button data-day="${date}" aria-pressed="${date===selected}">${date===today()?'Today':day(date,{weekday:'short'})}<strong>${Number(date.slice(-2))}</strong></button>`).join('')}</div><div class="filters"><button data-day="" aria-pressed="${!selected}">Full week</button><button data-today="1">Today</button>${options.slice(1).map(k=>`<button data-type="${k}" aria-pressed="${filter===k}">${k==='Class'?'Group':k}</button>`).join('')}</div>${grid}<div class="mobileList">${groups(list)}</div>${list.length?'':'<p>No classes scheduled for this selection.</p>'}</section>`
  let body=''
  if(!key)body=hero+(p.schedule?timetable:'')
  else if(key==='schedule')body=timetable
  else{
  let extra=book
- if(key==='workshops')extra=groups(slots.filter(x=>x.type==='Workshop'))||'<p>New workshop dates coming soon.</p>'
+ if(key==='workshops')extra=groups(slots.filter(x=>x.type==='Workshop'&&x.date>=today()))||'<p>New workshop dates coming soon.</p>'
  if(key==='contact')extra=`<p>${esc(s.location)}</p><div class="actions">${s.whatsapp?`<a class="btn" href="https://wa.me/${esc(s.whatsapp)}">WhatsApp ↗︎</a>`:''}${s.email?`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:''}${s.instagram?`<a href="${esc(s.instagram)}">Instagram ↗︎</a>`:''}${!s.whatsapp&&!s.email&&!s.instagram?'Contact details coming soon.':''}</div>`
- if(key==='pricing'||key==='services')extra=[...new Map(slots.filter(x=>x.status!=='No class').map(x=>[x.title+x.price,x])).values()].map(x=>`<div class="price"><h3>${esc(x.title)}</h3>${key==='pricing'?money(x.price):'<p>'+esc(x.description)+'</p>'}</div>`).join('')+book
+ if(key==='pricing'||key==='services')extra=[...new Map(slots.filter(x=>x.date>=today()&&x.status!=='No class').map(x=>[x.title+x.price,x])).values()].map(x=>`<div class="price"><h3>${esc(x.title)}</h3>${key==='pricing'?money(x.price):'<p>'+esc(x.description)+'</p>'}</div>`).join('')+book
  body=`<section class="wrap inner"><small>Flow with Shey</small><h1>${labels[key]}</h1><p class="copy">${esc(s[key])}</p>${extra}</section>`
  }
  return head+body+foot
