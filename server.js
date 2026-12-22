@@ -1,3 +1,4 @@
+import {channels,prepare,send as deliver,validEmail,phoneOf} from './notify.js'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,mkdirSync} from 'node:fs'
@@ -26,7 +27,42 @@ function commit(next){
  state=next
  for(const r of clients)r.write('data: '+state.version+'\n\n')
 }
+state.settings={showFormat:true,showLocation:true,showNote:true,showEmail:true,...state.settings}
+for(const x of state.slots){
+ if(!x.mode&&x.place.includes('Zoom')){x.mode='Both';x.place='Colombo'}
+ x.mode??='In person'
+ x.zoom??=''
+}
+for(const r of state.requests)for(const k in r.delivery)if(r.delivery[k]==='Sending')r.delivery[k]='Check provider'
 state.lastEdit=state.version+1;commit(state)
+function enqueue(r){
+ r.revision=randomUUID()
+ prepare(r,state.settings)
+}
+let busy=false
+async function dispatch(){
+ if(busy)return
+ const r=state.requests.find(r=>Object.values(r.delivery||{}).includes('Queued'))
+ if(!r)return
+ const key=Object.keys(r.delivery).find(k=>r.delivery[k]==='Queued')
+ busy=true
+ try{
+ r.delivery[key]='Sending';commit(state)
+ let outcome='Accepted'
+ try{await deliver(r,state.slots.find(x=>x.id===r.slot),state.settings,key)}catch{outcome='Check provider'}
+ const now=state.requests.find(y=>y.id===r.id&&y.revision===r.revision)
+ if(now){now.delivery[key]=outcome;commit(state)}
+ }finally{busy=false}
+}
+setInterval(dispatch,650).unref()
+function publishSlot(x){
+ const {zoom,...safe}=x
+ if(!state.settings.showLocation||x.mode==='Online')safe.place=''
+ if(!state.settings.showFormat)safe.mode=''
+ return safe
+}
+function adminData(){return {...state,channels}}
+
 setInterval(()=>{for(const r of clients)r.write(': pulse\n\n')
  for(const m of [sessions,rates])for(const [k,v] of m)if(v.until<Date.now())m.delete(k)
 },20000).unref()
@@ -35,9 +71,13 @@ const validPhone=n=>/^[1-9]\d{7,14}$/.test(n)&&n!=='94770000000'
 function publicData(){
  const {settings,pages,version,slots}=state
  const s={...settings}
+ s.automated=channels.whatsapp
+ s.accepting=!!(s.whatsapp||s.email)
+ s.brandImage=state.brandImage||''
+ if(!pages.contact)delete s.whatsapp
  for(const k in pages)if(!pages[k])delete s[k]
  if(!pages.contact)for(const k of ['email','instagram','location'])delete s[k]
- return {settings:s,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+ return {settings:s,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=today()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 }
 const files={'/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
 http.createServer(async(req,res)=>{
@@ -62,30 +102,42 @@ http.createServer(async(req,res)=>{
    check(++rate.n<=15,'Please try again in ten minutes.',429)
   }
   if(path==='/login'){
-   check(ADMIN_PASSWORD.length>=14&&b.password===ADMIN_PASSWORD,'Check the password or server configuration.',401)
+   check(ADMIN_PASSWORD.length>=14&&b.password===ADMIN_PASSWORD,ADMIN_PASSWORD.length<14?'Set ADMIN_PASSWORD to at least 14 characters in Railway and deploy the change.':'That password didn’t match. Please try again.',401)
    const id=randomUUID(); sessions.set(id,{until:Date.now()+28800000})
    res.setHeader('Set-Cookie','flow='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'+(prod?'; Secure':''))
    return send(true)
   }
   if(path==='/book'){
    const x=state.slots.find(x=>x.id===b.id)
-   check(x&&visible(x,state.pages)&&available(x)&&b.snapshot===summary(x),'This session has changed. Please select it again.',409)
-   check(validPhone(state.settings.whatsapp),'Booking is not open yet.')
+   check(x&&visible(x,state.pages)&&available(x)&&b.snapshot===summary(publishSlot(x)),'This session has changed. Please select it again.',409)
+   const prefs=state.settings
+   check(prefs.whatsapp||prefs.email,'Booking is not open yet.')
+   check(!prefs.showEmail||validEmail(b.email),'Enter a valid email address.')
+   const mode=x.mode==='Both'?(prefs.showFormat?b.mode:'In person'):x.mode
+   check(['Online','In person'].includes(mode),'Choose how you will attend.')
    check(typeof b.name==='string'&&b.name.trim()&&b.name.length<=80&&/^\+?[\d ()-]{7,25}$/.test(b.phone)&&b.phone.replace(/\D/g,'').length>=7&&typeof b.note==='string'&&b.note.length<=400)
-   const phone=b.phone.replace(/\D/g,'')
+   const phone=phoneOf(b.phone);check(validPhone(phone),'Enter your phone number with country code.')
    const old=state.requests.find(r=>r.slot===x.id&&r.phone===phone&&r.status!=='Cancelled')
    check(!old,'You already requested this session. Please contact Shey.')
-   const id=randomUUID(),details=summary(x)
-   const r={id,slot:x.id,details,name:b.name.trim(),phone,note:b.note,status:'Pending',created:new Date().toISOString()}
+   const id=randomUUID(),details=summary({...x,mode,place:mode==='Online'?'Zoom':x.place})
+   const r={id,slot:x.id,details,name:b.name.trim(),phone,mode,email:prefs.showEmail?b.email:'',consent:b.consent===true,note:prefs.showNote?b.note:'',status:'Pending',created:new Date().toISOString()}
+   enqueue(r)
    commit({...state,requests:[r,...state.requests]})
-   return send({link:'https://wa.me/'+state.settings.whatsapp+'?text='+encodeURIComponent('Hi Shey, could I book '+details+'?\n'+r.name+' · '+b.phone+'\n'+b.note+'\nReference '+id.slice(0,8))})
+   const publicDetails=summary(publishSlot({...x,mode,place:mode==='Online'?'':x.place}))
+   return send({ref:id.slice(0,8),link:!channels.whatsapp&&prefs.whatsapp?'https://wa.me/'+prefs.whatsapp+'?text='+encodeURIComponent('Hi Shey, could I book '+publicDetails+'?\n'+r.name+' · '+phone+'\n'+r.note+'\nReference '+id.slice(0,8)):''})
   }
   check(auth,'Please sign in again.',401)
   if(path==='/logout'){sessions.delete(token);return send(true)}
   check(path==='/save'&&b.version>=(state.lastEdit||state.version)&&b.version<=state.version,'New activity. Reload before saving to avoid overwriting changes.',409)
   const next=structuredClone(state)
-  if(b.action==='settings'){
-   for(const k in state.settings)check(typeof b.settings[k]==='string'&&b.settings[k].length<=5000)
+  if(b.action==='logo'){
+   const images=b.images
+   for(const k of ['wide','compact'])check(typeof images[k]==='string'&&images[k].length<700000&&(!images[k]||/^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(images[k])),'Please use a smaller logo.')
+   next.images={wide:images.wide,compact:images.compact}
+   next.brandImage=images.wide||images.compact?randomUUID():''
+  }else if(b.action==='settings'){
+   check(!b.settings.email||validEmail(b.settings.email),'Please enter a valid studio email.')
+   for(const k in state.settings)check(typeof state.settings[k]==='boolean'?typeof b.settings[k]==='boolean':typeof b.settings[k]==='string'&&b.settings[k].length<=5000)
    check(!b.settings.whatsapp||validPhone(b.settings.whatsapp),'Use country code and digits only.')
    check(!b.settings.instagram||/^https:\/\/(www\.)?instagram\.com\//i.test(b.settings.instagram),'Enter a full Instagram URL.')
    for(const k in labels)check(typeof b.pages[k]==='boolean')
@@ -93,7 +145,12 @@ http.createServer(async(req,res)=>{
   }else if(b.action==='request'){
    const r=next.requests.find(r=>r.id===b.id);check(r)
    const x=next.slots.find(x=>x.id===r.slot)
-   if(b.status==='Confirmed'){
+   if(b.status==='Retry'){
+    check(x&&r.delivery)
+    const old=r.delivery
+    prepare(r,next.settings)
+    for(const k in old)if(['Accepted','Sending','Queued'].includes(old[k]))r.delivery[k]=old[k]
+   }else if(b.status==='Confirmed'){
     check(r.status==='Pending'&&x?.status==='Open'&&x.booked<x.capacity,'No available spaces.')
     x.booked++
    }else if(b.status==='Cancelled'){
@@ -101,7 +158,11 @@ http.createServer(async(req,res)=>{
    }else if(b.status==='Delete'){
     check(r.status!=='Confirmed');next.requests=next.requests.filter(q=>q!==r)
    }else check(false)
-   r.status=b.status
+   if(['Confirmed','Cancelled'].includes(b.status)){
+    if(!r.mode&&x)r.mode=x.mode==='Online'?'Online':'In person'
+    r.status=b.status
+    if(x)enqueue(r)
+   }
   }else{
    const i=next.slots.findIndex(x=>x.id===b.id)
    const active=next.requests.filter(r=>r.slot===b.id&&r.status!=='Cancelled')
@@ -110,6 +171,9 @@ http.createServer(async(req,res)=>{
    }else{
     check(b.action==='slot')
     const x=b.slot
+    check(['Online','In person','Both'].includes(x.mode),'Choose the session format.')
+    check(typeof x.zoom==='string'&&x.zoom.length<1500&&(!x.zoom||/^https:\/\/([a-z0-9-]+\.)*zoom\.(us|com)\/[^\s]+$/i.test(x.zoom)),'Use a valid Zoom HTTPS meeting link.')
+    if(x.mode==='In person')x.zoom=''
     check(['Class','Private','Workshop'].includes(x.type)&&['Open','Fully booked','No class','Hidden'].includes(x.status))
     check(/^\d{4}-\d\d-\d\d$/.test(x.date)&&shift(x.date,0)===x.date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time))
     check(['title','place','teacher','description'].every(k=>typeof x[k]==='string'&&x[k].length<5000)&&x.title.trim())
@@ -118,12 +182,18 @@ http.createServer(async(req,res)=>{
     if(i<0)next.slots.push(x);else next.slots[i]=x
    }
   }
-  next.lastEdit=state.version+1;commit(next);return send(state)
+  next.lastEdit=state.version+1;commit(next);return send(adminData())
  }
  if(Object.hasOwn(files,path)){res.setHeader('Cache-Control','public,max-age=0,must-revalidate');return send(readFileSync('.'+path),files[path])}
+ if(path==='/logo-wide'||path==='/logo-compact'){
+  const img=state.images?.[path.slice(6)]||state.images?.wide||state.images?.compact
+  if(!img)return send('No image','text/plain',404)
+  res.setHeader('Cache-Control','public,max-age=3600')
+  return send(Buffer.from(img.split(',')[1],'base64'),'image/webp')
+ }
  if(path==='/health')return send(true)
  if(path==='/data')return send(publicData())
- if(path==='/manage')return auth?send(state):send(null)
+ if(path==='/manage')return auth?send(adminData()):send(null)
  if(path==='/live'){
   res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'})
   res.write('data: '+state.version+'\n\n');clients.add(res);res.on('close',()=>clients.delete(res));return

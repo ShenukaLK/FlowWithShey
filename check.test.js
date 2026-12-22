@@ -26,7 +26,7 @@ test('student privacy, pending requests, last place, cancellation and page contr
  await save({action:'settings',settings:d.settings,pages:d.pages})
  assert.equal((await fetch(url+'/contact')).status,404)
  const x=d.slots.find(x=>available(x)&&x.capacity===1)
- const book=phone=>send('/book',{name:'Test',id:x.id,snapshot:summary(x),phone,note:''})
+ const book=phone=>send('/book',{email:'test@example.org',mode:'In person',name:'Test',id:x.id,snapshot:summary(x),phone,note:''})
  assert.equal((await book('12025550124')).status,200)
  assert.equal((await book('12025550124')).status,400)
  assert.equal((await book('12025550125')).status,200)
@@ -38,4 +38,31 @@ test('student privacy, pending requests, last place, cancellation and page contr
  d=await get()
  await save({action:'request',id:d.requests.find(r=>r.status==='Confirmed').id,status:'Cancelled'})
  assert.equal((await book('12025550126')).status,200)
+})
+
+test('provider messages include date, format and a private link only after online confirmation',async t=>{
+ const config={RESEND_API_KEY:'local-test',EMAIL_FROM:'test@example.org',TWILIO_ACCOUNT_SID:'local',TWILIO_AUTH_TOKEN:'test',TWILIO_WHATSAPP_FROM:'12025550199',TWILIO_CONTENT_SID:'sample'}
+ for(const [k,v] of Object.entries(config))process.env[k]=v
+ const {prepare,send}=await import('./notify.js?test')
+ const out=[]
+ t.mock.method(globalThis,'fetch',async(url,opt)=>{
+  out.push(url.includes('twilio')?opt.body.get('ContentVariables'):JSON.parse(opt.body).text)
+  return {ok:true}
+ })
+ const x={date:'2027-01-14',time:'09:15',minutes:60,title:'Flow',price:2000,teacher:'Shey',place:'Colombo',zoom:'https://zoom.us/j/123'}
+ const prefs={whatsapp:'12025550198',email:'studio@example.org'}
+ for(const status of ['Pending','Confirmed','Cancelled'])for(const mode of ['Online','In person']){
+  const r={id:'sample12',name:'Student',email:'student@example.org',phone:'12025550197',consent:true,status,mode}
+  prepare(r,prefs)
+  assert.equal(Object.keys(r.delivery).length,4)
+  for(const k in r.delivery){
+   assert.equal(r.delivery[k],'Queued')
+   await send(r,x,prefs,k)
+   const msg=out.at(-1)
+   for(const detail of [mode,x.title,x.date,x.time])assert.ok(msg.includes(detail))
+   assert.equal(msg.includes(x.zoom),status==='Confirmed'&&mode==='Online')
+   assert.equal(msg.includes('Colombo'),mode==='In person')
+  }
+ }
+ assert.equal(out.length,24)
 })

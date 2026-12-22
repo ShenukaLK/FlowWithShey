@@ -15,7 +15,7 @@ A server-rendered yoga timetable, booking inbox and website editor for one instr
 
 - Review the four weeks of dated sessions seeded on first start from the supplied timetable. First occurrences carry the example booked counts. Later weeks start empty. Confirm venues, times and rates, including private appointment times. Use Duplicate to schedule the following week or select another date. There is no automatic recurrence.
 - In Website settings update the welcome, services, pricing copy, instructor bio and contact details. Tick the pages to show. The home page stays public. Edit each session to change its actual fee. The image is illustrative.
-- Add a WhatsApp number with country code and digits only when ready. Leave it empty to pause requests. Test a booking yourself. The website stores one pending request and opens a prefilled WhatsApp chat. Students must press Send. WhatsApp delivery is not tracked.
+- Enter studio email and WhatsApp under Website settings. Clear both to pause requests. Students can submit a request when either contact is present. Requests are stored even when notification services are unavailable. Check Requests regularly.
 - Confirm or cancel in Requests and reply personally to the student. Pending requests do not reserve places. Confirming adds one to the booked count. Cancelling a confirmed place releases one. Total booked includes manual reservations. Inform students directly if you change or cancel a class.
 - Keep access private. Review consent and retention arrangements before launch. Cancel and delete test or obsolete requests. Avoid collecting sensitive information in messages.
 
@@ -23,3 +23,24 @@ A server-rendered yoga timetable, booking inbox and website editor for one instr
 
 Set ADMIN_PASSWORD in your shell and run npm start. Open http://localhost:3000. Local data defaults to ./data. Use a separate temporary DATA_DIR for tests. Run node --test check.test.js to exercise the booking and capacity rules. Production requires HTTPS. Restarting signs out admins. Do not commit the database, secrets or student data.
 
+
+## Automatic booking notifications
+
+Under **/admin → Tutorial** you can find day-to-day guidance. To enable automatic delivery, enter the following secrets in Railway service Variables, then deploy. Never store secrets in GitHub or the public website editor.
+
+| Variable | What to use |
+| --- | --- |
+| RESEND_API_KEY | API key with sending permission from [Resend](https://resend.com/api-keys) |
+| EMAIL_FROM | Sender address at a verified Resend domain |
+| TWILIO_ACCOUNT_SID | Account SID from [Twilio](https://console.twilio.com/) |
+| TWILIO_AUTH_TOKEN | Auth token for that account |
+| TWILIO_WHATSAPP_FROM | Registered WhatsApp sender including country code, distinct from the studio receiving number |
+| TWILIO_CONTENT_SID | Approved WhatsApp template Content SID from the Twilio Content Template Builder |
+
+Use this template body with the numbered variables in the same order. Supply sample values for approval. Provider approval and messaging fees may apply.
+
+> Flow with Shey booking update — {{1}}. Session — {{2}}. Date — {{3}}. Time — {{4}}. Attendance — {{5}}. Venue or joining details — {{6}}. Student — {{7}}. Reference — {{8}}. Contact — {{9}}. Thank you for practising with us.
+
+Use a full international number for each student. Local numbers beginning with 0 and containing ten digits are treated as Sri Lankan. Student WhatsApp notifications require the student's opt-in. When Twilio is unconfigured, students can instead send the prefilled WhatsApp chat to the studio. Student email needs the email field enabled. The studio receives notifications at the contacts in Website settings. Zoom links are included only on confirmation of online attendance. Enter them in the private Zoom field before confirming.
+
+Check Requests for each provider's status. Accepted indicates the API accepted a send request. Inspect Resend or Twilio logs for delivery. Check provider means an attempt failed or was interrupted. Check logs before retrying to avoid duplicate sends. Retry notifications sends the current booking status only. For urgent changes or unavailable channels contact students directly. Before launch, test with your own contact details and check provider spending limits.

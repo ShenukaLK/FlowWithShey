@@ -1,8 +1,8 @@
 import {labels,esc,today,shift,summary} from './view.js'
 const m=document.querySelector('main'),dlg=document.querySelector('dialog')
 m.className='wrap admin'
-let data=await (await fetch('/manage')).json(),tab='Schedule',date='',past=false
-const tabs=['Schedule','Requests','Website settings']
+let data=await (await fetch('/manage')).json(),tab='Overview',date='',past=false
+const tabs=['Overview','Schedule','Requests','Website settings','Logos','Tutorial']
 async function post(path,body){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Flow':'1'},body:JSON.stringify({...body,version:data?.version})})
  const r=await res.json()
@@ -16,42 +16,104 @@ async function save(body){
 function field(k,v,label,type='text'){
  return '<label>'+label+(type==='area'?'<textarea rows="5" name="'+k+'">'+esc(v)+'</textarea>':Array.isArray(type)?'<select name="'+k+'">'+type.map(o=>'<option '+(v===o?'selected':'')+'>'+o+'</option>').join('')+'</select>':`<input type="${type}" name="${k}" value="${esc(v)}" ${['number','date','time','password'].includes(type)?'required':''}>`)+'</label>'
 }
+const switches={showFormat:'Online / in-person format and choice',showLocation:'Location on calendar and form',showEmail:'Student email address',showNote:'Optional message'}
 function settings(){
- const names={whatsapp:'WhatsApp · country code and digits only, blank to pause booking',email:'Email',instagram:'Instagram URL',location:'Location',headline:'Home heading',intro:'Home introduction',...labels}
- return `<form id="settings"><h3>Visible pages</h3><p>Hiding Schedule or Workshops also hides those sessions across the site. The home page always stays available.</p><div class="actions">${Object.keys(labels).map(k=>`<label><input type="checkbox" name="show-${k}" ${data.pages[k]?'checked':''}> ${labels[k]}</label>`).join('')}</div><h3>Contact and page content</h3>${Object.entries(data.settings).map(([k,v])=>field(k,v,names[k],k in labels||k==='intro'?'area':k==='email'?'email':k==='instagram'?'url':'text')).join('')}<button>Save website</button></form>`
+ const s=data.settings
+ const names={whatsapp:'Studio WhatsApp · country code and digits only',email:'Studio email',instagram:'Instagram URL',location:'Contact page location',headline:'Home heading',intro:'Home introduction',...labels}
+ const fields=keys=>keys.map(k=>field(k,s[k],names[k],k in labels||k==='intro'?'area':k==='email'?'email':k==='instagram'?'url':'text')).join('')
+ const ticks=(opts,vals,prefix='')=>Object.keys(opts).map(k=>`<label><input type="checkbox" name="${prefix+k}" ${vals[k]?'checked':''}> ${opts[k]}</label>`).join('')
+ return `<form id="settings"><h3>Contact & notifications</h3><p>Automatic email · ${data.channels.email?'Configured':'Setup needed'} &nbsp; / &nbsp; WhatsApp · ${data.channels.whatsapp?'Configured':'Manual link only'}</p><p>Use Tutorial for setup. Clear both studio contacts to pause booking.</p>${fields(['whatsapp','email','instagram','location'])}
+ <h3>Booking form</h3>${ticks(switches,s)}<p>With format hidden, mixed classes default to in person. Hiding email stops student emails. Location visibility affects the site and form only.</p>
+ <h3>Visible pages</h3><div class="actions">${ticks(labels,data.pages,'show-')}</div>
+ <h3>Home</h3>${fields(['headline','intro'])}
+ ${Object.keys(labels).map(k=>`<details><summary>Edit ${labels[k]}</summary>${fields([k])}</details>`).join('')}
+ <div class="savebar"><button>Save website</button></div></form>`
+}
+function branding(){
+ return `<form id="logos"><p>Upload a transparent PNG, JPEG or WebP. A single file works across all screens. Add a compact version for smaller screens.</p>${['wide','compact'].map((k,i)=>`<div class="item"><h3>${i?'Phone':'Desktop & tablet'}</h3><p>${i?'A compact mark or short wordmark':'A landscape logo with minimal margins'}</p>${data.images?.[k]?'<img class="preview" alt="Current logo" src="/logo-'+k+'?v='+data.brandImage+'">':''}<input aria-label="${k} logo" type="file" accept="image/png,image/jpeg,image/webp" name="${k}"><label><input type="checkbox" name="remove${k}"> Remove this version</label></div>`).join('')}<button>Save logos</button></form>`
+}
+async function imageFile(file,limit){
+ if(file.size>10000000)throw Error('Please choose an image under 10 MB.')
+ const bitmap=await createImageBitmap(file)
+ const canvas=document.createElement('canvas')
+ const ratio=Math.min(1,limit/bitmap.width,360/bitmap.height)
+ canvas.width=Math.max(1,Math.round(bitmap.width*ratio))
+ canvas.height=Math.max(1,Math.round(bitmap.height*ratio))
+ canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
+ bitmap.close()
+ return canvas.toDataURL('image/webp',.94)
+}
+function tutorial(){
+ const help=[
+ ['Your first visit','Open Website settings. Add the WhatsApp number with country code, and an email for the studio. Save, then open View site to check your changes. Keep your Railway password private. Sign out after using a shared device.'],
+ ['Schedule a class or workshop','Choose Schedule → Add session. Select Class, Private or Workshop. Enter the title, instructor, date, start time in Colombo, duration in minutes, LKR price and a short description. A private appointment normally has capacity 1. Save session to publish.'],
+ ['Read the calendar','The week starts on Monday. Classes before 10 am appear under Morning, from 10 am under Daytime and from 5 pm under Evening. Tap a day to isolate it. Full week clears the filters. On phones, scroll through the daily cards.'],
+ ['Online, in person or both','Select a format in the session editor. Add the studio address for physical attendance and paste the full HTTPS Zoom meeting URL for online students. Both lets students choose. Hidden format defaults mixed sessions to in person. Zoom links are private and sent with confirmed online bookings only.'],
+ ['Capacity and cancellations','Total booked includes confirmed website places and manual reservations. Set capacity to the maximum. Open automatically closes when full. Fully booked closes manually. No class leaves a notice. Hidden removes the session. Cancel active requests before deleting a session.'],
+ ['Repeat or edit a session','Filter by date. Edit changes that one date. Duplicate suggests the following week with zero bookings. Check its date and Zoom link before saving. Sessions do not repeat automatically. Tell booked students personally about any changes.'],
+ ['Handle a booking','Requests shows contact information and attendance choices. Pending does not reserve a place. Confirm adds one place and queues confirmation messages. Cancel releases a confirmed place. Delete removes a cancelled record. Check provider activity before retrying a failed message. Accepted means the provider accepted it, not that it was delivered.'],
+ ['Change your pages','In Website settings, tick the pages to display. Hiding Schedule or Workshops hides their sessions too. Expand a page to edit its text. Edit the actual fee under Schedule and update any separate pricing copy. Save website before switching tabs.'],
+ ['Choose form fields','In Website settings → Booking form, untick format, location, email or message to hide it. Name and phone identify the request. Without student email only the studio can receive email. Location can still appear in private notifications.'],
+ ['Change your logo','Open Logos, choose an image and save. Use a wide wordmark on desktop and a compact version on phones. The site resizes and compresses uploads. Remove both versions to restore the default lotus.'],
+ ['Set up email','Verify a sending domain in Resend. In Railway service Variables set RESEND_API_KEY and EMAIL_FROM to the API key and verified sender address. Deploy changes. Add the receiving email in Website settings. Never paste API keys into this dashboard.'],
+ ['Set up WhatsApp','Use a Twilio WhatsApp Business sender and approved template. Configure TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM and TWILIO_CONTENT_SID in Railway. See README for the template. Use a different receiving number for the studio. Students must opt in for WhatsApp updates. Without Twilio, students can send the prefilled WhatsApp message themselves.'],
+ ['Test and protect your data','Use your own contact details to book a test session. Check Requests and both inboxes before going live. Cancel and delete the test. Keep the Railway volume mounted at /data and enable backups. Change ADMIN_PASSWORD in Railway to reset access.']
+ ]
+ return help.map(([q,a],i)=>`<details ${!i?'open':''}><summary>${i+1}. ${q}</summary><p>${a}</p></details>`).join('')
+}
+function overview(){
+ const sessions=data.slots.filter(x=>x.date===today()&&x.status!=='Hidden').sort((a,b)=>a.time.localeCompare(b.time))
+ return `<p>How are you feeling today?</p><div class="actions"><button data-a="new">+ Add session</button><button data-a="Requests">Review requests</button></div><h3>Today · ${today()}</h3>${sessions.map(x=>`<div class="item between"><div><b>${x.time} · ${esc(x.title)}</b><br>${x.booked} of ${x.capacity} booked · ${esc(x.status)}</div><button class="light" data-a="edit" data-id="${x.id}">Edit</button></div>`).join('')||'<p>No sessions today.</p>'}`
+}
+function draw(){
+ if(!data){m.innerHTML=`<div class="signin"><div><form id="login"><small>Flow with Shey &nbsp; / &nbsp; Studio</small><h1>Hi Shey,</h1><h2>How are you feeling today?</h2><p>Take a breath, then let’s look at your day.</p><label>Password<input name="password" type="password" autocomplete="current-password" required></label><output role="alert"></output><button>Sign in →</button><a href="/">Back to website</a></form></div><img src="/hero.webp" alt=""></div>`;return}
+ const panels={Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
+ m.innerHTML=`<div class="between studio"><h3>Flow <i>with</i> Shey</h3><a href="/" target="_blank">View site ↗︎</a><button class="light" data-a="out">Sign out</button></div><div class="workspace"><aside>${tabs.map(t=>`<button class="${t===tab?'':'light'}" data-a="${t}">${t}${t==='Requests'?' ('+data.requests.filter(r=>r.status==='Pending').length+')':''}</button>`).join('')}</aside><div class="panel"><small>Studio dashboard</small><h2>${tab==='Overview'?'Hi Shey':tab}</h2><output role="status"></output>${!data.settings.whatsapp&&!data.settings.email?'<p class="warm">Bookings paused. Add a contact in Website settings.</p>':''}${panels[tab]()}</div></div>`
 }
 function schedule(){
- return `<div class="actions"><button data-a="new">+ Add session</button><input aria-label="Filter date" type="date" id="date" value="${date}"><button class="light" data-a="all">All dates</button><button class="light" data-a="past">${past?'Upcoming':'Past sessions'}</button></div><p>Times in Colombo. Duplicate a session to add it to another date. Contact booked students directly about changes.</p>`+data.slots.filter(x=>date?x.date===date:past?x.date<today():x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="item"><b>${x.date} · ${x.time} · ${esc(x.title)}</b><p>${x.type} · ${esc(x.place)} · ${x.booked}/${x.capacity} booked · ${x.status==='Open'&&x.booked===x.capacity?'Fully booked':x.status}</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button></div>`).join('')
+ return `<div class="actions"><button data-a="new">+ Add session</button><input aria-label="Filter date" type="date" id="date" value="${date}"><button class="light" data-a="all">All dates</button><button class="light" data-a="past">${past?'Upcoming':'Past sessions'}</button></div><p>Times in Colombo. Duplicate a session to add it to another date. Contact booked students directly about changes.</p>`+data.slots.filter(x=>date?x.date===date:past?x.date<today():x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="item"><b>${x.date} · ${x.time} · ${esc(x.title)}</b><p>${x.type} · ${esc(x.mode)} · ${esc(x.place)} · ${x.booked}/${x.capacity} booked · ${x.status==='Open'&&x.booked===x.capacity?'Fully booked':x.status}</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button></div>`).join('')
 }
 function requests(){
  return data.requests.map(r=>{
  const x=data.slots.find(x=>x.id===r.slot)
- return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)} · ${esc(r.phone)}</h3><p>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary(x)!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
+ return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)} · ${esc(r.phone)}</h3><p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
  }).join('')||'<p>No booking requests yet.</p>'
-}
-function draw(){
- if(!data){m.innerHTML='<form id="login"><small>Flow with Shey</small><h2>Studio sign in</h2>'+field('password','','Password','password')+'<button>Sign in</button></form>';return}
- m.innerHTML=`<div class="between"><h2>Flow with Shey</h2><a href="/" target="_blank">View site ↗</a><button data-a="out">Sign out</button></div><div class="actions">${tabs.map(t=>`<button class="${t===tab?'':'light'}" data-a="${t}">${t}${t==='Requests'?' ('+data.requests.filter(r=>r.status==='Pending').length+')':''}</button>`).join('')}</div><output></output>${!data.settings.whatsapp?'<p>Bookings paused. Add your WhatsApp number in Website settings.</p>':''}${tab===tabs[0]?schedule():tab===tabs[1]?requests():settings()}`
 }
 function edit(id,copy){
  const x={...(data.slots.find(y=>y.id===id)||{type:'Class',date:date||today(),time:'08:00',minutes:60,teacher:'Shey',place:'Colombo',price:2500,capacity:12,booked:0,status:'Open'})}
  if(copy){x.date=shift(x.date,7);x.booked=0;x.status='Open';id=''}
- const fields={type:['Session',['Class','Private','Workshop']],title:['Title'],date:['Date','date'],time:['Time','time'],minutes:['Duration in minutes','number'],place:['Location or online format'],teacher:['Instructor'],price:['LKR','number'],capacity:['Capacity','number'],booked:['Total booked, including confirmed requests','number'],status:['Status',['Open','Fully booked','No class','Hidden']],description:['Description','area']}
+ const fields={type:['Session',['Class','Private','Workshop']],title:['Title'],date:['Date','date'],time:['Time','time'],minutes:['Duration in minutes','number'],mode:['Attendance',['In person','Online','Both']],place:['Studio location'],zoom:['Private Zoom link · sent after confirmation','url'],teacher:['Instructor'],price:['LKR','number'],capacity:['Capacity','number'],booked:['Total booked, including confirmed requests','number'],status:['Status',['Open','Fully booked','No class','Hidden']],description:['Description','area']}
  dlg.innerHTML=`<button class="close" aria-label="Close">×</button><h2>${id?'Edit':'Add'} session</h2><form>${Object.entries(fields).map(([k,args])=>field(k,x[k],...args)).join('')}<button>Save session</button> ${id?'<button type="button" class="light">Delete</button>':''}</form>`
  dlg.querySelector('.close').onclick=()=>dlg.close()
  if(id)dlg.querySelector('.light').onclick=()=>{if(confirm('Delete this session?'))save({action:'delete',id})}
  dlg.querySelector('form').onsubmit=e=>{
  e.preventDefault()
- const slot=Object.fromEntries(new FormData(e.target))
+ const slot={zoom:'',...Object.fromEntries(new FormData(e.target))}
  for(const k of ['price','minutes','capacity','booked'])slot[k]=+slot[k]
- date='';save({action:'slot',id,slot})
+ if(tab==='Schedule'){date=slot.date;past=false}save({action:'slot',id,slot})
  }
+ const f=dlg.querySelector('form')
+ const toggle=()=>{
+  f.elements.zoom.closest('label').hidden=f.elements.mode.value==='In person'
+  f.elements.zoom.disabled=f.elements.mode.value==='In person'
+  f.elements.place.closest('label').hidden=f.elements.mode.value==='Online'
+ }
+ f.elements.mode.onchange=toggle;toggle()
  dlg.showModal();dlg.scrollTop=0
 }
 m.onsubmit=async e=>{
  e.preventDefault()
  const settings=Object.fromEntries(new FormData(e.target))
- if(!data){try{await post('login',settings);location.reload()}catch(err){alert(err.message)}return}
+ if(!data){try{await post('login',settings);location.reload()}catch(err){m.querySelector('output').textContent=err.message}return}
+ if(e.target.id==='logos'){
+  const images={...data.images}
+  try{
+   for(const k of ['wide','compact'])images[k]=settings['remove'+k]?'':settings[k].size?await imageFile(settings[k],k==='wide'?900:480):images[k]||''
+   await save({action:'logo',images})
+  }catch(err){alert(err.message)}
+  return
+ }
+ for(const k in switches)settings[k]=!!settings[k]
  const pages={}
  for(const k in labels){pages[k]=!!settings['show-'+k];delete settings['show-'+k]}
  save({action:'settings',settings,pages})
@@ -62,7 +124,7 @@ m.onclick=async e=>{
  if(!a)return
  if(a==='out'){await post('logout',{});location.reload();return}
  if(['new','edit','copy'].includes(a))return edit(id,a==='copy')
- if(tabs.includes(a)){const next=await (await fetch('/manage')).json();if(!next)return location.reload();data=next;tab=a}
+ if(tabs.includes(a)){const next=await (await fetch('/manage')).json();if(!next)return location.reload();data=next;tab=a;window.scrollTo(0,0)}
  else if(a==='all'){date='';past=false}
  else if(a==='past'){past=!past;date=''}
  else {if(confirm(a+' · Update this request?'))save({id,action:'request',status:a});return}
@@ -71,8 +133,8 @@ m.onclick=async e=>{
 draw()
 if(data)new EventSource('/live').onmessage=async e=>{
  if(+e.data<=data.version)return
- if(dlg.open||tab===tabs[2]){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
+ if(dlg.open||['Website settings','Logos'].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
  const latest=await (await fetch('/manage')).json()
  if(!latest)return location.reload()
- if(!dlg.open&&tab!==tabs[2]&&latest.version>data.version){data=latest;draw()}
+ if(!dlg.open&&!['Website settings','Logos'].includes(tab)&&latest.version>data.version){data=latest;draw()}
 }
