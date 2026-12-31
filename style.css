@@ -294,3 +294,16 @@ footer .bar{flex-wrap:wrap;gap:10px 20px;padding-block:22px}
 @media(max-width:760px){.invite{align-items:flex-start;flex-direction:column;padding:24px;gap:16px}.client article{padding:16px}.client article button,.client article .btn{padding:0 15px}.installPop{padding:16px;gap:12px}.installPop img{width:39px;height:39px}.installPop button{padding:0 6px}}
 @media(max-width:370px){.client{padding-left:11px;padding-right:11px}.pick button{padding:0 9px}.clientBar a{font-size:13px}.client .brand{font-size:20px}}
 .client article{display:block}.client .days button{min-width:0}.hero img[src^="/photo/"]{max-height:630px}.client .pick{gap:7px}
+.pageCopy{white-space:pre-line}
+.journal img.entryPhoto,.schedule img.entryPhoto{display:block;border-radius:18px;width:100%;height:auto;max-height:440px;aspect-ratio:auto;object-fit:cover;margin:16px 0}
+.pageEdit{margin:24px 0}
+.pageHead{background:#e9ede0;border-radius:20px;padding:22px}
+.pageEdit h3{margin:8px 0 12px;font-size:27px}
+.pageEdit details{padding:16px 0;border-bottom:1px solid #d2d7cb;margin:8px 0 18px}
+.pageEdit .linkTab{padding:0;min-height:0;background:none;color:inherit;text-decoration:underline;font:inherit}
+.entryRow{border:1px solid #dbdfd4;border-radius:18px;padding:18px;margin:16px 0;background:#fff}
+.entryRow>img{width:74px;height:74px;object-fit:cover;float:right;border-radius:15px;margin:0 0 12px 12px}
+.toolsRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;clear:both}
+.toolsRow button{padding:0 16px;min-height:43px}
+.toolsRow button[data-op="remove"],button[data-a="delSession"]{color:#97462e;background:#f8ece5}
+.toolsRow button:disabled{opacity:.45}

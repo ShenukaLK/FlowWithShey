@@ -73,10 +73,23 @@ export function render(d,key,start=monday(),selected='',filter='All'){
   const entries=week.filter(x=>x.date===date)
   return `<button data-day="${date}" aria-label="${day(date,{weekday:'long',day:'numeric',month:'long'})}, ${entries.length} sessions" aria-pressed="${selected===date}" ${date===today()?'aria-current="date"':''}>${date===today()?'Today':day(date,{weekday:'short'})}<strong>${Number(date.slice(-2))}</strong><span>${names.map((n,i)=>entries.some(x=>period(x)===i)?`<i class="tone${i}"></i>`:'').join('')}</span></button>`
  }).join('')
+ const heading=value=>esc(value).replace(/(\S+)$/,'<i>$1</i>')
+ const paragraph=value=>value?`<p class="pageCopy">${esc(value)}</p>`:''
+ const illustration=item=>item.photo?`<img class="entryPhoto" src="/photo/${esc(item.photo)}" alt="${esc(item.alt)}" loading="lazy">`:''
+ function action(item){
+  if(item.target==='None')return ''
+  const dest=Object.keys(labels).find(k=>labels[k]===item.target)
+  const text=item.button||({schedule:'Find a class',contact:'Get in touch'}[dest]||item.target)
+  if(dest&&p[dest])return `<a class="btn" href="/${dest}">${esc(text)} →</a>`
+  return s.socialChat?`<a class="btn" href="${esc(s.socialChat)}">WhatsApp Shey →</a>`:''
+ }
+ const block=item=>`${illustration(item)}${item.title?`<h3>${esc(item.title)}</h3>`:''}${paragraph(item.body)}${action(item)}`
+ const board=d.content.schedule
+
  const tag=key?'h1':'h2'
- const timetable=`<section class="wrap schedule" id="classes"><div class="between"><div><small>Practise with Shey</small><${tag}>Class <i>schedule</i></${tag}></div>
+ const timetable=!board?'':`<section class="wrap schedule" id="classes"><div class="between"><div><small>${esc(board.label)}</small><${tag}>${heading(board.title)}</${tag}></div>
  <div class="controls"><button aria-label="Previous week" data-move="-7" ${start<=earliest()?'disabled':''}>‹</button>${day(start,{day:'numeric',month:'short'})} – ${day(dates[6],{day:'numeric',month:'short',year:'numeric'})}<button aria-label="Next week" data-move="7">›</button></div></div>
- <p>${esc(s.schedule)}</p><div class="ribbon">${strip}</div>
+ ${paragraph(board.intro)}${board.items.map(block).join('')}<div class="ribbon">${strip}</div>
  <div class="filters"><button data-day="" aria-pressed="${!selected&&filter==='All'}">Full week</button><button data-today="1" aria-pressed="${selected===today()}">Today</button>${options.map(k=>`<button data-type="${k}" aria-pressed="${filter===k}">${k==='Class'?'Group':k}</button>`).join('')}</div>
  ${groups(list)||'<p>No classes scheduled for this selection.</p>'}</section>`
  const image=(id,fallback,alt,cls='')=>`<img class="${cls}" src="${id?'/photo/'+esc(id):fallback}" alt="${esc(alt)}" loading="lazy">`
@@ -107,31 +120,17 @@ export function render(d,key,start=monday(),selected='',filter='All'){
   ${eventList.length?'<a class="btn" href="#upcoming">Explore dates ↓</a>':''}</div></div>
   <section class="wrap collection" id="upcoming">${eventList.length?`<small>Upcoming dates &nbsp; / &nbsp; ${eventList.length}</small>${eventList.map(eventStory).join('')}`:`<div class="quiet"><small>Upcoming dates</small><h2>Be the first to know.</h2><p>There are no upcoming dates just yet. Get in touch to hear about the next workshop or retreat.</p>${enquire||schedule}</div>`}</section></div>`
  }
- function pricing(){
-  const lines=s.pricing.split(/\n/).map(v=>v.trim()).filter(Boolean)
-  const rates=[],notes=[]
-  for(const line of lines){
-   const match=line.match(/^(.+?)\s*(?:·|–|:|\||-)?\s*((?:LKR|Rs\.?)\s*[\d,.]+)(.*)$/i)
-   if(match)rates.push(match.slice(1))
-   else notes.push(line)
-  }
-  return `<section class="wrap journal fees"><div class="mast"><div><small>Flow with Shey &nbsp; / &nbsp; Colombo</small><h1>Class <i>pricing</i></h1><p>${esc(notes.join('\n'))}</p></div>${photo('pricing','/practice.webp','Yoga props in morning light')}</div>
-  <div class="offers">${rates.map(([name,price,note],i)=>`<div><small>${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${esc(name.trim())}</small><h2>${esc(price)}</h2>${note?`<p>${esc(note)}</p>`:''}${/pack|four|pass/i.test(name)?enquire||schedule:schedule}</div>`).join('')}</div>
-  ${catalogue.length?`<div class="menuRates"><small>Scheduled classes</small><h2>By the <i>session</i></h2>${catalogue.map(x=>`<div><span>${esc(x.title)}</span><b>${money(x.price)}</b></div>`).join('')}${schedule}</div>`:''}</section>`
- }
- function services(){
-  const entries=s.services.trim().split(/\n\s*\n/).filter(Boolean)
-  return `<section class="wrap journal"><div class="mast"><div><small>Services &nbsp; / &nbsp; in studio and online</small><h1>Practise <i>with me</i></h1>${schedule}</div>${photo('services','/balance.webp','Shey practising an arm balance')}</div>
-  <div class="paths">${entries.map((entry,i)=>{
-    const [name,...body]=entry.trim().split('\n')
-    return `<div><small>${String(i+1).padStart(2,'0')}</small><h2>${esc(name)}</h2><p>${esc(body.join('\n'))}</p>${/private|corporate/i.test(name)?enquire||schedule:schedule}</div>`
-  }).join('')}</div>
-  ${catalogue.length?`<div class="menuRates"><small>Class guide</small><h2>Find your <i>practice</i></h2>${catalogue.map(x=>`<details><summary>${esc(x.title)}</summary><p>${esc(x.description)}</p><p>${x.minutes} minutes · ${money(x.price)}</p>${schedule}</details>`).join('')}</div>`:''}</section>`
+ function editorial(k){
+  const page=d.content[k],fees=k==='pricing'
+  const banner=fees?photo('pricing','/practice.webp','Yoga props in morning light'):photo('services','/balance.webp','Shey practising an arm balance')
+  return `<section class="wrap journal ${fees?'fees':''}"><div class="mast"><div><small>${esc(page.label)}</small><h1>${heading(page.title)}</h1>${paragraph(page.intro)}${fees?'':schedule}</div>${banner}</div>
+  <div class="${fees?'offers':'paths'}">${page.items.map((item,i)=>`<div>${illustration(item)}<small>${String(i+1).padStart(2,'0')}${fees?' &nbsp; / &nbsp; '+esc(item.title):''}</small><h2>${esc(fees?item.price:item.title)}</h2>${paragraph(item.body)}${action(item)}</div>`).join('')}</div>
+  ${page.showList&&catalogue.length?`<div class="menuRates"><small>${esc(page.section)}</small><h2>${heading(page.subtitle)}</h2>${catalogue.map(x=>fees?`<div><span>${esc(x.title)}</span><b>${money(x.price)}</b></div>`:`<details><summary>${esc(x.title)}</summary><p>${esc(x.description)}</p><p>${x.minutes} minutes · ${money(x.price)}</p>${schedule}</details>`).join('')}${fees?schedule:''}</div>`:''}</section>`
  }
  function about(){
-  const [lead,...more]=s.instructor.split(/\n\s*\n/)
+  const page=d.content.instructor
   const gallery=['gallery1','gallery2','gallery3'].filter(k=>d.photos?.[k])
-  return `<section class="wrap journal about"><div class="portrait">${photo('portrait','/wheel.webp','Shey practising one-legged wheel pose')}<div><small>Yoga teacher &nbsp; / &nbsp; Colombo, Sri Lanka</small><h1>About <i>Shey</i></h1><p>${esc(lead)}</p>${more.map(t=>`<p>${esc(t)}</p>`).join('')}<div class="actions">${schedule}${link('services','Explore services')}</div></div></div>
+  return `<section class="wrap journal about"><div class="portrait">${photo('portrait','/wheel.webp','Shey practising one-legged wheel pose')}<div><small>${esc(page.label)}</small><h1>${heading(page.title)}</h1>${paragraph(page.intro)}${page.items.map(block).join('')}<div class="actions">${schedule}${link('services','Explore services')}</div></div></div>
   ${gallery.length?`<div class="gallery">${gallery.map(k=>photo(k)).join('')}</div>`:''}</section>`
  }
 
@@ -139,8 +138,7 @@ export function render(d,key,start=monday(),selected='',filter='All'){
  if(!key)body=hero+(p.schedule?timetable:'')
  else if(key==='schedule')body=(d.photos?.schedule?`<div class="wrap scheduleCover">${photo('schedule')}</div>`:'')+timetable
  else if(key==='workshops')body=events()
- else if(key==='pricing')body=pricing()
- else if(key==='services')body=services()
+ else if(key==='pricing'||key==='services')body=editorial(key)
  else if(key==='instructor')body=about()
  else if(key==='contact'){
   const row=(href,label,value)=>href?`<a class="reach" href="${esc(href)}"><span><small>${label}</small>${esc(value)}</span><b>↗</b></a>`:''

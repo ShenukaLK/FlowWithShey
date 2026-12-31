@@ -1,3 +1,4 @@
+import {initialContent,changeContent} from './content.js'
 import {studioPush} from './push.js'
 import {calendar,bookingPage} from './calendar.js'
 import {channels,prepare,send as deliver,validEmail,phoneOf} from './notify.js'
@@ -34,6 +35,8 @@ function commit(next){
 }
 db.exec('CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, bytes BLOB NOT NULL)')
 state.photos??={}
+state.content??=initialContent(state.settings)
+for(const key of Object.keys(state.content))delete state.settings[key]
 function savePhoto(src){
  if(!src)return ''
  check(typeof src==='string'&&src.length<2600000&&/^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(src),'Choose a smaller image.')
@@ -44,7 +47,7 @@ function savePhoto(src){
  return id
 }
 function photoRefs(d){
- return new Set([...Object.values(d.photos).map(v=>v.id),...d.slots.map(x=>x.photo)].filter(Boolean))
+ return new Set([...Object.values(d.photos).map(v=>v.id),...d.slots.map(x=>x.photo),...Object.values(d.content).flatMap(page=>page.items.map(item=>item.photo))].filter(Boolean))
 }
 state.sharedZoom??=''
 state.instant??=true
@@ -105,7 +108,14 @@ function publicData(){
  for(const k in pages)if(!pages[k])delete s[k]
  if(!pages.contact)for(const k of ['email','location'])delete s[k]
  const photos=Object.fromEntries(Object.entries(state.photos).filter(([k])=>pages[photoFields[k][0]]!==false))
- return {settings:s,photos,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+ const content={}
+ for(const [key,page] of Object.entries(state.content)){
+  if(!pages[key])continue
+  const items=page.items.filter(item=>item.published)
+  content[key]={...page,items}
+  s[key]=[page.intro,...items.map(x=>[x.title,x.price,x.body].filter(Boolean).join(' '))].filter(Boolean).join('\n')
+ }
+ return {content,settings:s,photos,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 }
 const files={'/client.js':'text/javascript','/install.js':'text/javascript','/wheel.webp':'image/webp','/balance.webp':'image/webp','/headstand.webp':'image/webp','/retreat.webp':'image/webp','/practice.webp':'image/webp','/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
 http.createServer(async(req,res)=>{
@@ -208,7 +218,9 @@ http.createServer(async(req,res)=>{
   }
   check(path==='/save'&&b.version>=(state.lastEdit||state.version)&&b.version<=state.version,'New activity. Reload before saving to avoid overwriting changes.',409)
   const next=structuredClone(state)
-  if(b.action==='photo'){
+  if(b.action==='content'){
+   changeContent(next,b,check,savePhoto)
+  }else if(b.action==='photo'){
    check(Object.hasOwn(photoFields,b.key)&&typeof b.alt==='string'&&b.alt.length<=250)
    if(b.remove)delete next.photos[b.key]
    else{
@@ -242,7 +254,8 @@ http.createServer(async(req,res)=>{
     b.settings[key]=value
    }
    for(const k in labels)check(typeof b.pages[k]==='boolean')
-   next.settings=b.settings;next.pages=b.pages
+   next.settings=Object.fromEntries(Object.keys(state.settings).map(k=>[k,b.settings[k]]))
+   next.pages=b.pages
   }else if(b.action==='request'){
    const r=next.requests.find(r=>r.id===b.id);check(r)
    const x=next.slots.find(x=>x.id===r.slot)
@@ -268,7 +281,7 @@ http.createServer(async(req,res)=>{
    const i=next.slots.findIndex(x=>x.id===b.id)
    const active=next.requests.filter(r=>r.slot===b.id&&r.status!=='Cancelled')
    if(b.action==='delete'){
-    check(i>=0&&!active.length,'Cancel active bookings first.');next.slots.splice(i,1)
+    check(i>=0&&!active.length&&!next.slots[i].booked,'Cancel active requests and clear any manually booked places before deleting this session.');next.slots.splice(i,1)
    }else{
     check(b.action==='slot')
     const x=b.slot
@@ -341,8 +354,8 @@ http.createServer(async(req,res)=>{
  if(path==='/sitemap.xml')return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+(base?['',...Object.keys(labels).filter(k=>state.pages[k])].map(k=>'<url><loc>'+esc(base+'/'+k)+'</loc></url>').join(''):'')+'</urlset>','application/xml')
  const admin=key==='admin',client=path==='/practice/'
  if(key&&!admin&&!client&&!(Object.hasOwn(labels,key)&&state.pages[key]))return send('Page unavailable','text/plain',404)
- const data=publicData(),title=client?'Book a class · Flow with Shey':key?(admin?'Studio admin':labels[key]+' | Flow with Shey · Yoga in Colombo'):'Flow with Shey | Yoga Classes in Colombo & Online'
- const desc=esc((data.settings[key]||data.settings.intro).slice(0,160))
+ const data=publicData(),title=client?'Book a class · Flow with Shey':key?(admin?'Studio admin':esc(data.content[key]?.title||labels[key])+' | Flow with Shey · Yoga in Colombo'):'Flow with Shey | Yoga Classes in Colombo & Online'
+ const desc=esc((data.content[key]?.seo||data.settings[key]||data.settings.intro).slice(0,160))
  const schema=JSON.stringify({'@context':'https://schema.org','@type':'WebSite',name:'Flow with Shey',url:base||undefined,description:data.settings.intro}).replaceAll('<','\\u003c')
  send(`<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">${admin?'':'<link rel="manifest" href="/practice/app.webmanifest"><link rel="apple-touch-icon" href="/practice/icon180.png"><meta name="theme-color" content="#faf9f4"><script src="/install.js" defer></script>'}${admin||client||!base?'<meta name="robots" content="noindex">':'<link rel="canonical" href="'+esc(base+path)+'"><meta property="og:image" content="'+esc(base)+'/balance.webp">'}<script type="application/ld+json">${schema}</script><link rel="stylesheet" href="/style.css"><body><main>${admin?'':client?'Opening Flow with Shey…':render(data,key)}</main><dialog></dialog><script type="module" src="/${admin?'admin':'app'}.js"></script></body></html>`,'text/html')
  }catch(e){if(!res.headersSent)send({error:typeof e.code==='number'?e.message:'Unable to process request.'},'application/json',typeof e.code==='number'?e.code:400)}

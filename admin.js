@@ -2,7 +2,7 @@ import {bookingText,photoFields,isEvent,passed,money,labels,esc,today,shift,summ
 const m=document.querySelector('main'),dlg=document.querySelector('dialog')
 m.className='wrap admin'
 let data=await (await fetch('/manage')).json(),tab='Overview',date='',past=false
-const tabs=['Overview','Schedule','Workshops and Retreats','Requests','Zoom & calendar','Page photos','Website settings','Logos','Tutorial']
+const tabs=['Overview','Schedule','Requests','Services','Pricing','About Shey','Workshops and Retreats','Zoom & calendar','Page photos','Website settings','Logos','Tutorial']
 async function post(path,body){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Flow':'1'},body:JSON.stringify({...body,version:data?.version})})
  const r=await res.json()
@@ -27,7 +27,8 @@ function settings(){
  <h3>Booking form</h3>${ticks(switches,s)}<p>With format hidden, mixed classes default to in person. Hiding email stops student emails. Location visibility affects the site and form only.</p>
  <h3>Visible pages</h3><div class="actions">${ticks(labels,data.pages,'show-')}</div>
  <h3>Home</h3>${fields(['headline','intro'])}
- ${Object.keys(labels).map(k=>`<details><summary>Edit ${labels[k]}</summary>${k==='pricing'?'<p>One offer per line, for example Private yoga · LKR 5,000. Other lines appear as your introduction. Session fees are edited under Schedule.</p>':k==='services'?'<p>Use a heading on one line, a description on the next, and a blank line between services.</p>':''}${fields([k])}</details>`).join('')}
+ <p>Open Services, Pricing, About Shey or Schedule in the dashboard to manage each page.</p>
+ ${fields(['workshops','contact'])}
  <div class="savebar"><button>Save website</button></div></form>`
 }
 function branding(){
@@ -84,7 +85,9 @@ function tutorial(){
  ['Closed bookings','At the Colombo start time the booking button changes to Closed. Students can tap it to call or WhatsApp the number saved in Website settings, even when the Contact page is hidden. The calendar includes the last four weeks of saved sessions.'],
  ['Your first visit','Open Website settings. Add the WhatsApp number with country code, and an email for the studio. Save, then open View site to check your changes. Keep your Railway password private. Sign out after using a shared device.'],
  ['Publish a workshop or retreat','Choose Workshops and Retreats. Pick an event type. Add the cover, title, date, price, teacher, venue, capacity and description. Include what is provided and what to bring. For a multi-day event add the final date and time. Keep status Hidden while drafting. Select Open and save to publish. Existing bookings are shared with Schedule.'],
- ['Update photos and page text','Page photos includes every website page, both apps and the admin login. Set individual event covers in Workshops and Retreats. Add a short description and save each photo separately. Edit the text in Website settings. For pricing put one offer on each line, for example Private session · LKR 5,000. For services start each section with the name, write its description on the next line and leave a blank line between sections.'],
+ ['Manage pages','Choose Services, Pricing, About Shey or Schedule. Edit page changes the heading, introduction, search description and visibility. Open Page photos to replace or remove images. Add an entry, edit its text, button or photo, then save. Duplicate makes a hidden draft. Use Up and Down to reorder. Hide keeps a draft. Delete permanently removes the entry.'],
+ ['Pricing and services','Edit the price displayed for a package in Pricing. Edit the amount charged for a specific class under Schedule. The automatic lists on Pricing and Services follow upcoming classes. Switch them off with Edit page.'],
+ ['Update photos and page text','Page photos includes every website page, both apps and the admin login. Set individual event covers in Workshops and Retreats. Add a short description and save each photo separately. Use the individual page tabs to edit text. For pricing put one offer on each line, for example Private session · LKR 5,000. For services start each section with the name, write its description on the next line and leave a blank line between sections.'],
  ['Schedule a class or workshop','Choose Schedule → Add session. Select Class, Private or Workshop. Enter the title, instructor, date, start time in Colombo, duration in minutes, LKR price and a short description. A private appointment normally has capacity 1. Save session to publish.'],
  ['Social links','Open Website settings → Social links. Paste your Instagram and Facebook profile links. For WhatsApp, leave the link empty to use your studio number or paste a link such as https://wa.me/ followed by the country code and number. Save website. The footer still shows these links if you hide the Contact page.'],
  ['Read the calendar','The week starts on Monday. Classes before 10 am appear under Morning, from 10 am under Daytime and from 5 pm under Evening. Tap a day to isolate it. Full week clears the filters. The dots below each date show which parts of the day have classes. Scroll through the cards for prices, availability and booking.'],
@@ -94,7 +97,7 @@ function tutorial(){
  ['Repeat or edit a session','Filter by date. Edit changes that one date. Duplicate suggests the following week with zero bookings. Check its date and Zoom link before saving. Sessions do not repeat automatically. Tell booked students personally about any changes.'],
  ['Personal replies','In Requests choose Personalise WhatsApp. Confirm the place first. The shared Zoom link and private calendar link appear in every confirmed reply, including in-person bookings. Edit the greeting or add a personal note, open WhatsApp and tap Send. This sends a separate message from any automatic notifications.'],
  ['Handle a booking','Requests shows contact information and attendance choices. Pending does not reserve a place. Confirm adds one place and queues confirmation messages. Cancel releases a confirmed place. Delete removes a cancelled record. Check provider activity before retrying a failed message. Accepted means the provider accepted it, not that it was delivered.'],
- ['Change your pages','In Website settings, tick the pages to display. Hiding Schedule or Workshops hides their sessions too. Expand a page to edit its text. Edit the actual fee under Schedule and update any separate pricing copy. Save website before switching tabs.'],
+ ['Change your pages','In Website settings, tick the pages to display. Hiding Schedule or Workshops hides their sessions too. Open each page tab to edit its text. Edit the actual fee under Schedule and update any separate pricing copy. Save website before switching tabs.'],
  ['Choose form fields','In Website settings → Booking form, untick format, location, email or message to hide it. Name and phone identify the request. Without student email only the studio can receive email. Location can still appear in private notifications.'],
  ['Change your logo','Open Logos, choose an image and save. Use a wide wordmark on desktop and a compact version on phones. The site resizes and compresses uploads. Remove both versions to restore the default lotus.'],
  ['Set up email','Verify a sending domain in Resend. In Railway service Variables set RESEND_API_KEY and EMAIL_FROM to the API key and verified sender address. Deploy changes. Add the receiving email in Website settings. Never paste API keys into this dashboard.'],
@@ -150,7 +153,7 @@ function overview(){
 }
 function draw(){
  if(!data){m.innerHTML=`<div class="signin"><div><form id="login"><small>Flow with Shey &nbsp; / &nbsp; Studio</small><h1>Hi Shey,</h1><h2>How are you feeling today?</h2><p>Take a breath, then let’s look at your day.</p><label>Password<input name="password" type="password" autocomplete="current-password" required></label><output role="alert"></output><button>Sign in →</button><a href="/">Back to website</a></form></div><img src="/login-photo/admin" alt=""></div>`;return}
- const panels={'Workshops and Retreats':eventPanel,'Page photos':photoPanel,'Zoom & calendar':meeting,Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
+ const panels={Services:pagePanel,Pricing:pagePanel,'About Shey':pagePanel,'Workshops and Retreats':eventPanel,'Page photos':photoPanel,'Zoom & calendar':meeting,Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
  m.innerHTML=`<div class="between studio"><h3>Flow <i>with</i> Shey</h3><a href="/studio/">Mobile app ↗</a><a href="/" target="_blank">View site ↗︎</a><button class="light" data-a="out">Sign out</button></div><div class="workspace"><aside>${tabs.map(t=>`<button class="${t===tab?'':'light'}" data-a="${t}">${t}${t==='Requests'?' ('+data.requests.filter(r=>r.status==='Pending').length+')':''}</button>`).join('')}</aside><div class="panel"><small>Studio dashboard</small><h2>${tab==='Overview'?'Hi Shey':tab}</h2><output role="status"></output>${!data.settings.whatsapp&&!data.settings.email?'<p class="warm">Bookings paused. Add a contact in Website settings.</p>':''}${panels[tab]()}</div></div>`
 }
 function meeting(){
@@ -161,8 +164,67 @@ function meeting(){
  <button>Save Zoom settings</button>
  <h3>Calendar invitations</h3><p>Every confirmed client gets a private booking page with Google Calendar and an Apple Calendar / Outlook download. Confirmation emails include a calendar file. Email is ${data.channels.email&&data.settings.showEmail?'configured':'off or needs setup'}. WhatsApp automation is ${data.channels.whatsapp?'configured for opted-in clients':'not configured'}.</p></form>`
 }
+const editors={Services:'services',Pricing:'pricing','About Shey':'instructor',Schedule:'schedule'}
+const nouns={services:'service',pricing:'offer',instructor:'section',schedule:'notice'}
+const checkbox=(key,value,label)=>`<label><input type="checkbox" name="${key}" ${value?'checked':''}> ${label}</label>`
+function pagePanel(){
+ const key=editors[tab],page=data.content[key],noun=nouns[key]
+ const control=(op,title,id='',disabled=false)=>`<button class="light" data-a="content" data-op="${op}" data-id="${id}" ${disabled?'disabled':''}>${title}</button>`
+ const photoKey=key==='instructor'?'portrait':key
+ const extras=key==='instructor'?['gallery1','gallery2','gallery3']:[]
+ return `<section class="pageEdit">
+ <div class="pageHead"><small>${data.pages[key]?'Published':'Page hidden'}</small><h3>${esc(page.title)}</h3><p>${esc(page.intro)}</p><div class="toolsRow">${control('header','Edit page')}${data.pages[key]?`<a class="under" href="/${key}" target="_blank">View page ↗</a>`:''}</div></div>
+ <details><summary>Page photos</summary>${[photoKey,...extras].map(id=>`<form class="photoForm" data-key="${id}"><h3>${photoFields[id][1]}</h3>${uploadField(data.photos[id]?.id,data.photos[id]?.alt)}<button>Save photo</button></form>`).join('')}</details>
+ ${['pricing','services'].includes(key)?`<p>${key==='pricing'?'Offers are displayed separately from class fees.':'The class guide uses upcoming sessions.'} Edit session prices and descriptions in <button class="linkTab" data-a="Schedule">Schedule</button>. Use Edit page to ${page.showList?'hide':'show'} the automatic list.</p>`:''}
+ <div class="toolsRow"><button data-a="content" data-op="create">+ Add ${noun}</button>${key==='schedule'?'<button data-a="new">+ Add session</button>':''}</div>
+ ${page.items.map((item,i)=>`<div class="entryRow">
+ ${item.photo?`<img src="/photo/${item.photo}" alt="">`:''}<small>${i+1} · ${item.published?'Visible':'Draft'}</small><h3>${esc(item.title||item.body.slice(0,50)||'Photo')}${item.price?' · '+esc(item.price):''}</h3>
+ ${item.title?`<p>${esc(item.body.slice(0,180))}</p>`:''}
+ <div class="toolsRow">${control('edit','Edit',item.id)}${control('copy','Duplicate',item.id)}${control('toggle',item.published?'Hide':'Publish',item.id)}${control('up','↑ Up',item.id,!i)}${control('down','↓ Down',item.id,i===page.items.length-1)}${control('remove','Delete',item.id)}</div></div>`).join('')}
+ ${!page.items.length&&key!=='schedule'?`<p>Add your first ${noun} above.</p>`:''}</section>`
+}
+function contentAction(op,id){
+ const key=editors[tab],page=data.content[key],noun=nouns[key]
+ const item=page.items.find(v=>v.id===id)||{published:true,target:['services','pricing'].includes(key)?'Schedule':'None'}
+ const payload={action:'content',page:key,op,id}
+ if(op==='remove'&&!confirm('Delete this '+noun+'? This cannot be undone.'))return
+ if(!['create','edit','header'].includes(op))return save(payload)
+ const header=op==='header'
+ const body=header?`${field('title',page.title,'Page heading') }${field('label',page.label,'Small heading above title')}${field('intro',page.intro,'Introduction','area')}${field('seo',page.seo,'Search description (optional)','area')}
+ ${['pricing','services'].includes(key)?`${checkbox('showList',page.showList,'Show automatic list from Schedule')}${field('section',page.section,'List label')}${field('subtitle',page.subtitle,'List heading')}`:''}
+ ${checkbox('visible',data.pages[key],'Show this page on the website')}`:
+ `${field('title',item.title,['pricing','services'].includes(key)?'Name':'Heading (optional)')}
+ ${key==='pricing'?field('price',item.price,'Price including currency, e.g. LKR 2,000'):''}
+ ${field('body',item.body,key==='instructor'?'Biography or section text':'Description','area')}
+ ${field('target',item.target,'Button destination',['None','Schedule','Contact','Services','Pricing','Workshops and Retreats','About Shey'])}
+ ${field('button',item.button,'Button text (optional)')}
+ ${uploadField(item.photo,item.alt)}
+ ${checkbox('published',item.published,'Show on page · untick to save as a draft')}`
+ dlg.innerHTML=`<button class="close" aria-label="Close">×</button><small>${tab}</small><h2>${header?'Edit page':(op==='create'?'Add ':'Edit ')+noun}</h2><form>${body}<button>Save ${header?'page':noun}</button></form>`
+ dlg.querySelector('.close').onclick=()=>dlg.close()
+ const f=dlg.querySelector('form')
+ f.elements.title.required=header||['pricing','services'].includes(key)
+ if(f.elements.price)f.elements.price.required=true
+ f.onsubmit=async e=>{
+  e.preventDefault()
+  const fields=Object.fromEntries(new FormData(f))
+  delete fields.picture
+  if(header){
+   fields.visible=!!fields.visible
+   fields.showList=!!fields.showList
+   fields.section??='';fields.subtitle??=''
+  }else{
+   fields.price??=''
+   fields.published=!!fields.published
+   try{Object.assign(payload,await photoInput(f))}catch{return alert('Please choose a smaller image.')}
+  }
+  e.submitter?.setAttribute('disabled','')
+  try{await save({...payload,fields})}finally{e.submitter?.removeAttribute('disabled')}
+ }
+ dlg.showModal();dlg.scrollTop=0
+}
 function schedule(){
- return `<div class="actions"><button data-a="new">+ Add session</button><button class="light" data-a="Zoom &amp; calendar">Shared Zoom link</button><input aria-label="Filter date" type="date" id="date" value="${date}"><button class="light" data-a="all">All dates</button><button class="light" data-a="past">${past?'Upcoming':'Past sessions'}</button></div><p>Times in Colombo. Duplicate a session to add it to another date. Contact booked students directly about changes.</p>`+data.slots.filter(x=>date?x.date===date:past?x.date<today():x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="item"><b>${x.date} · ${x.time} · ${esc(x.title)}</b><p>${x.type} · ${esc(x.mode)} · ${esc(x.place)} · ${x.booked}/${x.capacity} booked · ${x.status==='Open'&&x.booked===x.capacity?'Fully booked':x.status}</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button></div>`).join('')
+ return pagePanel()+`<h3>Sessions</h3><div class="actions"><button class="light" data-a="Zoom &amp; calendar">Shared Zoom link</button><input aria-label="Filter date" type="date" id="date" value="${date}"><button class="light" data-a="all">All dates</button><button class="light" data-a="past">${past?'Upcoming':'Past sessions'}</button></div><p>Times in Colombo. Duplicate a session to add it to another date. Contact booked students directly about changes.</p>`+data.slots.filter(x=>date?x.date===date:past?x.date<today():x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="item"><b>${x.date} · ${x.time} · ${esc(x.title)}</b><p>${x.type} · ${esc(x.mode)} · ${esc(x.place)} · ${x.booked}/${x.capacity} booked · ${x.status==='Open'&&x.booked===x.capacity?'Fully booked':x.status}</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button> <button class="light" data-a="delSession" data-id="${x.id}">Delete</button></div>`).join('')
 }
 function requests(){
  const session=data.slots.find(x=>x.id===roster)
@@ -243,6 +305,11 @@ m.onchange=e=>{if(e.target.id==='date'){date=e.target.value;draw()}}
 m.onclick=async e=>{
  const {a,id}=e.target.closest("[data-a]")?.dataset||{}
  if(!a)return
+ if(a==='content')return contentAction(e.target.closest('[data-op]').dataset.op,id)
+ if(a==='delSession'){
+  if(confirm('Delete this session? This cannot be undone.'))save({action:'delete',id})
+  return
+ }
  if(a==='reply'){
   const r=data.requests.find(v=>v.id===id),x=data.slots.find(v=>v.id===r.slot)
   const url=r.ticket?location.origin+'/booking/'+r.ticket:''
@@ -284,9 +351,9 @@ m.onclick=async e=>{
 draw()
 if(data)new EventSource('/live').onmessage=async e=>{
  if(+e.data<=data.version)return
- if(dlg.open||['Website settings','Logos','Zoom & calendar','Page photos'].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
+ if(dlg.open||['Website settings','Logos','Zoom & calendar','Page photos',...Object.keys(editors)].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
  const latest=await (await fetch('/manage')).json()
  if(!latest)return location.reload()
- if(!dlg.open&&!['Website settings','Logos','Zoom & calendar','Page photos'].includes(tab)&&latest.version>data.version){data=latest;draw()}
+ if(!dlg.open&&!['Website settings','Logos','Zoom & calendar','Page photos',...Object.keys(editors)].includes(tab)&&latest.version>data.version){data=latest;draw()}
 }
 setInterval(()=>{if(data&&tab==='Overview'&&!dlg.open&&!document.hidden)draw()},60000)

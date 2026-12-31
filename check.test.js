@@ -22,6 +22,27 @@ test('student privacy, pending requests, last place, cancellation and page contr
  const get=async()=>await (await fetch(url+'/manage',{headers:{cookie}})).json()
  let d=await get()
  const save=async b=>{const r=await send('/save',{version:d.version,...b});assert.equal(r.status,200);d=await r.json()}
+ assert.equal(d.content.services.items[0].title,'Vinyasa & Ashtanga')
+ assert.equal(d.content.instructor.items.length,2)
+ assert.equal(d.content.pricing.items[0].price,'LKR 2,000')
+ const fields={title:'Test package',body:'Unpublished details',alt:'',price:'LKR 6,000',target:'Contact',button:'Ask Shey',published:false}
+ const change=(op,id,fields)=>save({action:'content',page:'pricing',op,id,fields})
+ await change('create',null,fields)
+ const packageId=d.content.pricing.items.at(-1).id
+ const publicPage=async()=>await (await fetch(url+'/pricing')).text()
+ assert.ok(!(await publicPage()).includes(fields.body))
+ assert.ok(!(await (await fetch(url+'/data')).text()).includes(fields.body))
+ await change('edit',packageId,{...fields,published:true,title:'Custom <offer>'})
+ assert.ok((await publicPage()).includes('Custom &lt;offer&gt;'))
+ await change('up',packageId)
+ assert.equal(d.content.pricing.items.at(-2).id,packageId)
+ await change('copy',packageId)
+ const draft=d.content.pricing.items.at(-2)
+ assert.equal(draft.published,false)
+ await change('remove',packageId)
+ assert.ok(!(await publicPage()).includes('Custom &lt;offer&gt;'))
+ await change('remove',draft.id)
+ assert.equal(d.content.pricing.items.length,3)
  d.settings.whatsapp='12025550123'
  d.settings.instagram='https://instagram.com/yoga-test'
  d.settings.facebook='https://www.facebook.com/yoga-test'
@@ -108,6 +129,7 @@ test('student privacy, pending requests, last place, cancellation and page contr
  assert.equal(physical.confirmed,false)
  assert.equal((await fetch(url+physical.ticket+'.ics')).status,404)
  d=await get()
+ assert.equal((await send('/save',{version:d.version,action:'delete',id:target.id})).status,400)
  const row=mode=>d.requests.find(r=>r.slot===target.id&&r.mode===mode)
  await save({action:'request',id:row('In person').id,status:'Confirmed'})
  assert.ok(!(await (await fetch(url+physical.ticket+'.ics')).text()).includes('zoom.us'))

@@ -80,3 +80,9 @@ Open /practice/ on a phone and choose Install. The website links to the app and 
 Clients can book without an account. Remember me is optional and uses an HttpOnly cookie to access recent saved bookings and prefill details on a personal device for up to 90 days. My bookings → Forget this device clears access in that browser without cancelling bookings. Bookings from other browsers are not imported.
 
 Page photos covers the homepage, schedule, services, pricing, About Shey, workshops and retreats, contact, both apps and the admin login. Upload individual workshop and retreat photos in the event editor.
+
+## Editing the four public pages
+
+Services, Pricing, About Shey and Schedule have dedicated tabs in Admin. Existing page text is converted into entries on first launch. Edit page controls the heading, introduction, search description and page visibility. Page photos manages the cover and gallery. Entries can be added, edited, moved, duplicated as drafts, hidden, published or permanently deleted. Drafts are excluded from public data.
+
+Pricing offers are independent of actual session fees. The optional automatic class guide and scheduled rates read upcoming sessions. Change those details under Schedule. A schedule notice also appears above the home page timetable. Sessions with pending requests or booked places must be cleared before deletion. Hide a session to take it off the site without deleting its records.
