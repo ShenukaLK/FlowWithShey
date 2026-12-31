@@ -1,8 +1,8 @@
-import {passed,money,labels,esc,today,shift,summary} from './view.js'
+import {photoFields,isEvent,passed,money,labels,esc,today,shift,summary} from './view.js'
 const m=document.querySelector('main'),dlg=document.querySelector('dialog')
 m.className='wrap admin'
 let data=await (await fetch('/manage')).json(),tab='Overview',date='',past=false
-const tabs=['Overview','Schedule','Requests','Zoom & calendar','Website settings','Logos','Tutorial']
+const tabs=['Overview','Schedule','Workshops and Retreats','Requests','Zoom & calendar','Page photos','Website settings','Logos','Tutorial']
 async function post(path,body){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Flow':'1'},body:JSON.stringify({...body,version:data?.version})})
  const r=await res.json()
@@ -27,7 +27,7 @@ function settings(){
  <h3>Booking form</h3>${ticks(switches,s)}<p>With format hidden, mixed classes default to in person. Hiding email stops student emails. Location visibility affects the site and form only.</p>
  <h3>Visible pages</h3><div class="actions">${ticks(labels,data.pages,'show-')}</div>
  <h3>Home</h3>${fields(['headline','intro'])}
- ${Object.keys(labels).map(k=>`<details><summary>Edit ${labels[k]}</summary>${fields([k])}</details>`).join('')}
+ ${Object.keys(labels).map(k=>`<details><summary>Edit ${labels[k]}</summary>${k==='pricing'?'<p>One offer per line, for example Private yoga · LKR 5,000. Other lines appear as your introduction. Session fees are edited under Schedule.</p>':k==='services'?'<p>Use a heading on one line, a description on the next, and a blank line between services.</p>':''}${fields([k])}</details>`).join('')}
  <div class="savebar"><button>Save website</button></div></form>`
 }
 function branding(){
@@ -37,18 +37,54 @@ async function imageFile(file,limit){
  if(file.size>10000000)throw Error('Please choose an image under 10 MB.')
  const bitmap=await createImageBitmap(file)
  const canvas=document.createElement('canvas')
- const ratio=Math.min(1,limit/bitmap.width,360/bitmap.height)
+ const ratio=Math.min(1,limit/bitmap.width,(limit===1800?1800:360)/bitmap.height)
  canvas.width=Math.max(1,Math.round(bitmap.width*ratio))
  canvas.height=Math.max(1,Math.round(bitmap.height*ratio))
  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
  bitmap.close()
- return canvas.toDataURL('image/webp',.94)
+ return canvas.toDataURL('image/webp',limit===1800?.83:.94)
 }
+function uploadField(id,alt=''){
+ return `<div class="upload"><img class="preview" alt="Selected photo" ${id?'src="/photo/'+esc(id)+'"':'hidden'}><label>Choose photo<input type="file" name="picture" accept="image/png,image/jpeg,image/webp"></label>
+ <label>Photo description<input name="alt" maxlength="250" value="${esc(alt)}"></label>
+ ${id?'<label><input type="checkbox" name="remove"> Remove photo</label>':''}</div>`
+}
+function photoPanel(){
+ return `<p>Choose a photo and save it before moving to the next one. Use a portrait for About Shey and landscape photos for banners. Files are resized before upload.</p>${Object.entries(photoFields).map(([key,[page,label]])=>{
+ const item=data.photos[key]
+ return `<form class="photoForm" data-key="${key}"><h3>${label}</h3>${uploadField(item?.id,item?.alt)}<button>Save photo</button> ${data.pages[page]?`<a href="/${page}" target="_blank">View page ↗</a>`:''}</form>`
+ }).join('')}`
+}
+async function photoInput(form){
+ const file=form.elements.picture.files[0]
+ const remove=!!form.elements.remove?.checked
+ return {remove,src:file&&!remove?await imageFile(file,1800):''}
+}
+document.addEventListener('change',async e=>{
+ if(e.target.name!=='picture')return
+ const form=e.target.form
+ try{
+  const file=e.target.files[0]
+  if(!file)return
+  const preview=form.querySelector('.preview')
+  preview.src=await imageFile(file,500)
+  preview.hidden=false
+  if(form.elements.remove)form.elements.remove.checked=false
+ }catch{alert('Please select a PNG, JPEG or WebP photo under 10 MB.');e.target.value=''}
+})
+function eventPanel(){
+ const events=data.slots.filter(isEvent).sort((a,b)=>a.date.localeCompare(b.date))
+ return `<p>${data.pages.workshops?'Published events appear on the website and in the weekly calendar.':'This page is switched off. Enable it under Website settings.'} Choose Hidden to keep a draft. Choose Open to publish.</p><div class="actions"><button data-a="workshop">+ Workshop</button><button data-a="retreat">+ Retreat</button>${data.pages.workshops?'<a href="/workshops" target="_blank">View page ↗</a>':''}</div>
+ ${events.map(x=>`<div class="item">${x.photo?`<img class="preview" src="/photo/${x.photo}" alt="">`:''}<small>${x.type} · ${x.status==='Hidden'?'Draft':passed(x)?'Past':x.status}</small><h3>${esc(x.title)}</h3><p>${x.date} ${x.time} ${x.endDate?' – '+esc(x.endDate):''} · ${money(x.price)} · ${x.booked}/${x.capacity} booked</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button> <button class="light" data-a="guests" data-id="${x.id}">Roster</button></div>`).join('')||'<p>No events yet. Choose Workshop or Retreat to start a draft.</p>'}`
+}
+
 function tutorial(){
  const help=[
  ['Using your dashboard','Switch between Today, Next 7 days and All upcoming. Select a date or session type to narrow the cards. View roster opens named requests and the count of manually booked places. Tap All pending to review outstanding requests across every date. The booking value is an estimate at listed rates.'],
  ['Closed bookings','At the Colombo start time the booking button changes to Closed. Students can tap it to call or WhatsApp the number saved in Website settings, even when the Contact page is hidden. The calendar includes the last four weeks of saved sessions.'],
  ['Your first visit','Open Website settings. Add the WhatsApp number with country code, and an email for the studio. Save, then open View site to check your changes. Keep your Railway password private. Sign out after using a shared device.'],
+ ['Publish a workshop or retreat','Choose Workshops and Retreats. Pick an event type. Add the cover, title, date, price, teacher, venue, capacity and description. Include what is provided and what to bring. For a multi-day event add the final date and time. Keep status Hidden while drafting. Select Open and save to publish. Existing bookings are shared with Schedule.'],
+ ['Update photos and page text','Page photos holds the portrait, three gallery photos and banners. Add a short description and save each photo separately. Edit the text in Website settings. For pricing put one offer on each line, for example Private session · LKR 5,000. For services start each section with the name, write its description on the next line and leave a blank line between sections.'],
  ['Schedule a class or workshop','Choose Schedule → Add session. Select Class, Private or Workshop. Enter the title, instructor, date, start time in Colombo, duration in minutes, LKR price and a short description. A private appointment normally has capacity 1. Save session to publish.'],
  ['Social links','Open Website settings → Social links. Paste your Instagram and Facebook profile links. For WhatsApp, leave the link empty to use your studio number or paste a link such as https://wa.me/ followed by the country code and number. Save website. The footer still shows these links if you hide the Contact page.'],
  ['Read the calendar','The week starts on Monday. Classes before 10 am appear under Morning, from 10 am under Daytime and from 5 pm under Evening. Tap a day to isolate it. Full week clears the filters. The dots below each date show which parts of the day have classes. Scroll through the cards for prices, availability and booking.'],
@@ -106,14 +142,14 @@ function overview(){
  ${trouble?`<button class="light" data-a="issues">${trouble} bookings need a delivery check →</button>`:''}
  <div id="agenda"><div class="between"><h3>Upcoming appointments</h3>${focusDate?'<button class="light" data-a="clearDay">Clear date</button>':''}</div>
  ${scope==='week'?`<div class="strip">${dayButtons}</div><p class="hint">Sessions per day · Select a date to filter</p>`:''}
- <div class="seg">${options([['All','All'],['Class','Group'],['Private','Private'],['Workshop','Workshops']],kind,'category')}</div>
+ <div class="seg">${options([['All','All'],['Class','Group'],['Private','Private'],['Workshop','Workshops'],['Retreat','Retreats']],kind,'category')}</div>
  <div class="cards">${shown.slice(0,limit).map(card).join('')||'<p>No appointments for this selection.</p>'}</div>
  ${shown.length>limit?`<button class="light" data-a="more">Show more · ${shown.length-limit} left</button>`:''}</div>
  <p class="hint">Booking value uses booked places at the listed price. Payments are not tracked. Counts include manual bookings and exclude pending requests.</p>`
 }
 function draw(){
  if(!data){m.innerHTML=`<div class="signin"><div><form id="login"><small>Flow with Shey &nbsp; / &nbsp; Studio</small><h1>Hi Shey,</h1><h2>How are you feeling today?</h2><p>Take a breath, then let’s look at your day.</p><label>Password<input name="password" type="password" autocomplete="current-password" required></label><output role="alert"></output><button>Sign in →</button><a href="/">Back to website</a></form></div><img src="/hero.webp" alt=""></div>`;return}
- const panels={'Zoom & calendar':meeting,Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
+ const panels={'Workshops and Retreats':eventPanel,'Page photos':photoPanel,'Zoom & calendar':meeting,Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
  m.innerHTML=`<div class="between studio"><h3>Flow <i>with</i> Shey</h3><a href="/" target="_blank">View site ↗︎</a><button class="light" data-a="out">Sign out</button></div><div class="workspace"><aside>${tabs.map(t=>`<button class="${t===tab?'':'light'}" data-a="${t}">${t}${t==='Requests'?' ('+data.requests.filter(r=>r.status==='Pending').length+')':''}</button>`).join('')}</aside><div class="panel"><small>Studio dashboard</small><h2>${tab==='Overview'?'Hi Shey':tab}</h2><output role="status"></output>${!data.settings.whatsapp&&!data.settings.email?'<p class="warm">Bookings paused. Add a contact in Website settings.</p>':''}${panels[tab]()}</div></div>`
 }
 function meeting(){
@@ -138,21 +174,36 @@ function requests(){
  return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)}</h3>${r.status!=='Cancelled'?`<a class="under" target="_blank" href="/booking/${r.ticket}">Private booking page ↗</a><br>`:''}<a href="tel:+${esc(r.phone)}">+${esc(r.phone)}</a> · <a href="https://wa.me/${esc(r.phone)}" target="_blank" rel="noopener">WhatsApp ↗︎</a><p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
  }).join('')||'<p>No matching booking requests.</p>')
 }
-function edit(id,copy){
- const x={...(data.slots.find(y=>y.id===id)||{type:'Class',date:date||today(),time:'08:00',minutes:60,teacher:'Shey',place:'Colombo',price:2500,capacity:12,booked:0,status:'Open'})}
- if(copy){x.zoom='';x.date=shift(x.date,7);x.booked=0;x.status='Open';id=''}
- const fields={type:['Session',['Class','Private','Workshop']],title:['Title'],date:['Date','date'],time:['Time','time'],minutes:['Duration in minutes','number'],mode:['Attendance',['In person','Online','Both']],zoom:['Zoom meeting link','url'],place:['Studio location'],teacher:['Instructor'],price:['LKR','number'],capacity:['Capacity','number'],booked:['Total booked, including confirmed requests','number'],status:['Status',['Open','Fully booked','No class','Hidden']],description:['Description','area']}
- dlg.innerHTML=`<button class="close" aria-label="Close">×</button><h2>${id?'Edit':'Add'} session</h2><form>${Object.entries(fields).map(([k,args])=>field(k,x[k],...args)).join('')}<button>Save session</button> ${id?'<button type="button" class="light">Delete</button>':''}</form>`
+function edit(id,copy,type='Class'){
+ const copyFrom=copy?id:''
+ const x={...(data.slots.find(y=>y.id===id)||{type,date:date||today(),time:'08:00',minutes:60,teacher:'Shey',place:'Colombo',price:2500,capacity:12,booked:0,status:type==='Class'?'Open':'Hidden'})}
+ if(copy){if(x.endDate)x.endDate=shift(x.endDate,7);x.zoom='';x.date=shift(x.date,7);x.booked=0;x.status=isEvent(x)?'Hidden':'Open';id=''}
+ const fields={type:['Session',['Class','Private','Workshop','Retreat']],title:['Title'],date:['Date','date'],time:['Time','time'],minutes:['Duration in minutes','number'],mode:['Attendance',['In person','Online','Both']],zoom:['Zoom meeting link','url'],place:['Studio location'],teacher:['Instructor'],price:['LKR','number'],capacity:['Capacity','number'],booked:['Total booked, including confirmed requests','number'],status:['Status',['Open','Fully booked','No class','Hidden']],description:['Description','area']}
+ dlg.innerHTML=`<button class="close" aria-label="Close">×</button><h2>${id?'Edit':'Add'} session</h2><form>${Object.entries(fields).map(([k,args])=>field(k,x[k],...args)+(k==='time'?`<div class="eventOnly"><h3>Event cover</h3>${uploadField(x.photo,x.alt)}<label>Final date (optional)<input name="endDate" type="date" value="${esc(x.endDate)}"></label><label>Final time<input type="time" name="endTime" value="${esc(x.endTime)}"></label><p>Set both to calculate the total duration automatically.</p></div>`:'')).join('')}<div class="eventOnly">${field('includes',x.includes,'What’s included','area')}${field('bring',x.bring,'Before you come','area')}<p>Hidden saves a draft. Open publishes the event.</p></div><button>Save session</button> ${id?'<button type="button" class="light">Delete</button>':''}</form>`
  dlg.querySelector('.close').onclick=()=>dlg.close()
  if(id)dlg.querySelector('.light').onclick=()=>{if(confirm('Delete this session?'))save({action:'delete',id})}
- dlg.querySelector('form').onsubmit=e=>{
+ dlg.querySelector('form').onsubmit=async e=>{
  e.preventDefault()
  const slot={zoom:'',...Object.fromEntries(new FormData(e.target))}
+ delete slot.picture;delete slot.remove
+ let upload={}
+ if(isEvent(slot)){
+  try{upload=await photoInput(e.target)}catch{return alert('Please choose a smaller image.')}
+  if(!slot.endDate)slot.endTime=''
+  else if(!slot.endTime)return alert('Choose a final time.')
+ }
  if(data.sharedZoom)slot.zoom=x.zoom||''
  for(const k of ['price','minutes','capacity','booked'])slot[k]=+slot[k]
- if(tab==='Schedule'){date=slot.date;past=false}save({action:'slot',id,slot})
+ if(tab==='Schedule'){date=slot.date;past=false}save({action:'slot',id,slot,copyFrom,...upload})
  }
  const f=dlg.querySelector('form')
+ const updateEvent=()=>{
+  const event=isEvent({type:f.elements.type.value})
+  f.querySelectorAll('.eventOnly').forEach(el=>el.hidden=!event)
+  f.elements.minutes.closest('label').hidden=event&&!!f.elements.endDate.value
+  if(event&&f.elements.endDate.value&&!f.elements.minutes.value)f.elements.minutes.value=60
+ }
+ f.elements.endDate.onchange=f.elements.type.onchange=updateEvent;updateEvent()
  const zoom=f.elements.zoom
  const hint=document.createElement('p')
  zoom.after(hint)
@@ -170,6 +221,9 @@ m.onsubmit=async e=>{
  e.preventDefault()
  const settings=Object.fromEntries(new FormData(e.target))
  if(!data){try{await post('login',settings);location.reload()}catch(err){m.querySelector('output').textContent=err.message}return}
+ if(e.target.classList.contains('photoForm')){
+  try{return save({action:'photo',key:e.target.dataset.key,alt:settings.alt,...await photoInput(e.target)})}catch{return alert('Please try a smaller image.')}
+ }
  if(e.target.id==='meeting')return save({action:'meeting',zoom:settings.zoom.trim(),instant:!!settings.instant})
  if(e.target.id==='logos'){
   const images={...data.images}
@@ -189,6 +243,7 @@ m.onclick=async e=>{
  const {a,id}=e.target.closest("[data-a]")?.dataset||{}
  if(!a)return
  if(a==='out'){await post('logout',{});location.reload();return}
+ if(a==='retreat'||a==='workshop')return edit('',false,a==='retreat'?'Retreat':'Workshop')
  if(['new','edit','copy'].includes(a))return edit(id,a==='copy')
  if(a==='agenda'){document.getElementById('agenda').scrollIntoView();return}
  if(['pending','guests','issues'].includes(a)){
@@ -213,9 +268,9 @@ m.onclick=async e=>{
 draw()
 if(data)new EventSource('/live').onmessage=async e=>{
  if(+e.data<=data.version)return
- if(dlg.open||['Website settings','Logos','Zoom & calendar'].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
+ if(dlg.open||['Website settings','Logos','Zoom & calendar','Page photos'].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
  const latest=await (await fetch('/manage')).json()
  if(!latest)return location.reload()
- if(!dlg.open&&!['Website settings','Logos','Zoom & calendar'].includes(tab)&&latest.version>data.version){data=latest;draw()}
+ if(!dlg.open&&!['Website settings','Logos','Zoom & calendar','Page photos'].includes(tab)&&latest.version>data.version){data=latest;draw()}
 }
 setInterval(()=>{if(data&&tab==='Overview'&&!dlg.open&&!document.hidden)draw()},60000)

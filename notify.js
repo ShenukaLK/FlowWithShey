@@ -20,7 +20,7 @@ export async function send(r,x,settings,key){
  const zoom=joinLink(r,x)
  const origin=(env.SITE_URL||(env.RAILWAY_PUBLIC_DOMAIN?'https://'+env.RAILWAY_PUBLIC_DOMAIN:'')).replace(/\/$/,'')
  const url=origin&&r.ticket&&r.status==='Confirmed'?origin+'/booking/'+r.ticket:''
- const fields=[r.status==='Pending'?'Request received · awaiting confirmation':r.status,x.title,x.date,x.time+' Sri Lanka time ('+x.minutes+' min)',r.mode||'As arranged',r.mode==='Online'?(zoom||'Online · link to follow'):x.place||'By arrangement',r.name,r.id.slice(0,8),studio?'+'+r.phone:url?'Save to calendar '+url:'Flow with Shey']
+ const fields=[r.status==='Pending'?'Request received · awaiting confirmation':r.status,x.title,x.date,x.time+' Sri Lanka time '+(x.endDate?'until '+x.endDate+' '+x.endTime:'('+x.minutes+' min)'),r.mode||'As arranged',r.mode==='Online'?(zoom||'Online · link to follow'):x.place||'By arrangement',r.name,r.id.slice(0,8),studio?'+'+r.phone:url?'Save to calendar '+url:'Flow with Shey']
  const [status,title,date,time,mode,place,name,ref,contact]=fields
  const body=['Flow with Shey',status,'',title,date+' · '+time,mode,place,url?'Booking and calendar · '+url:'','Instructor · '+x.teacher,'LKR '+x.price,'','Student · '+name,'Reference · '+ref,studio?[contact,r.email,r.note].join('\n'):''].join('\n')
  const options={method:'POST',signal:AbortSignal.timeout(12000)}

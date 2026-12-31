@@ -4,7 +4,7 @@ import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,mkdirSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
-import {passed,earliest,today,shift,render,labels,visible,available,esc,summary} from './view.js'
+import {photoFields,isEvent,passed,earliest,today,shift,render,labels,visible,available,esc,summary} from './view.js'
 const {DATA_DIR='data',ADMIN_PASSWORD='',SITE_URL='',PORT=3000}=process.env
 mkdirSync(DATA_DIR,{recursive:true})
 const db=new DatabaseSync(DATA_DIR+'/flow.sqlite')
@@ -27,6 +27,20 @@ function commit(next){
  db.prepare('INSERT OR REPLACE INTO site VALUES(1,?)').run(JSON.stringify(next))
  state=next
  for(const r of clients)r.write('data: '+state.version+'\n\n')
+}
+db.exec('CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, bytes BLOB NOT NULL)')
+state.photos??={}
+function savePhoto(src){
+ if(!src)return ''
+ check(typeof src==='string'&&src.length<2600000&&/^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(src),'Choose a smaller image.')
+ const bytes=Buffer.from(src.split(',')[1],'base64')
+ check(bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP','Please upload a valid photo.')
+ const id=randomUUID()
+ db.prepare('INSERT INTO photos VALUES(?,?)').run(id,bytes)
+ return id
+}
+function photoRefs(d){
+ return new Set([...Object.values(d.photos).map(v=>v.id),...d.slots.map(x=>x.photo)].filter(Boolean))
 }
 state.sharedZoom??=''
 state.instant??=true
@@ -86,13 +100,14 @@ function publicData(){
  if(!pages.contact)delete s.whatsapp
  for(const k in pages)if(!pages[k])delete s[k]
  if(!pages.contact)for(const k of ['email','location'])delete s[k]
- return {settings:s,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
+ const photos=Object.fromEntries(Object.entries(state.photos).filter(([k])=>pages[photoFields[k][0]]))
+ return {settings:s,photos,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 }
-const files={'/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
+const files={'/retreat.webp':'image/webp','/practice.webp':'image/webp','/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
 http.createServer(async(req,res)=>{
  const send=(data,type='application/json',status=200)=>{res.writeHead(status,{'Content-Type':type+(type==='image/webp'?'':'; charset=utf-8')});res.end(type==='application/json'?JSON.stringify(data):data)}
  res.setHeader('Cache-Control','no-store')
- res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Referrer-Policy','no-referrer')
  try{
@@ -159,7 +174,15 @@ http.createServer(async(req,res)=>{
   if(path==='/logout'){sessions.delete(token);return send(true)}
   check(path==='/save'&&b.version>=(state.lastEdit||state.version)&&b.version<=state.version,'New activity. Reload before saving to avoid overwriting changes.',409)
   const next=structuredClone(state)
-  if(b.action==='meeting'){
+  if(b.action==='photo'){
+   check(Object.hasOwn(photoFields,b.key)&&typeof b.alt==='string'&&b.alt.length<=250)
+   if(b.remove)delete next.photos[b.key]
+   else{
+    const image=savePhoto(b.src)||next.photos[b.key]?.id
+    check(image,'Choose a photo first.')
+    next.photos[b.key]={id:image,alt:b.alt}
+   }
+  }else if(b.action==='meeting'){
    check(typeof b.zoom==='string'&&b.zoom.length<1500&&(!b.zoom||/^https:\/\/([a-z0-9-]+\.)*zoom\.(us|com)\/(j|my|s)\/[^\s]+$/i.test(b.zoom)),'Paste the complete Zoom meeting URL, including the passcode if provided.')
    next.sharedZoom=b.zoom
    next.instant=b.instant===true
@@ -218,15 +241,38 @@ http.createServer(async(req,res)=>{
     check(['Online','In person','Both'].includes(x.mode),'Choose the session format.')
     check(typeof x.zoom==='string'&&x.zoom.length<1500&&(!x.zoom||/^https:\/\/([a-z0-9-]+\.)*zoom\.(us|com)\/[^\s]+$/i.test(x.zoom)),'Use a valid Zoom HTTPS meeting link.')
     if(x.mode==='In person')x.zoom=''
-    check(['Class','Private','Workshop'].includes(x.type)&&['Open','Fully booked','No class','Hidden'].includes(x.status))
+    check(['Class','Private','Workshop','Retreat'].includes(x.type)&&['Open','Fully booked','No class','Hidden'].includes(x.status))
     check(/^\d{4}-\d\d-\d\d$/.test(x.date)&&shift(x.date,0)===x.date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time))
     check(['title','place','teacher','description'].every(k=>typeof x[k]==='string'&&x[k].length<5000)&&x.title.trim())
     check([x.price,x.minutes,x.capacity,x.booked].every(n=>Number.isSafeInteger(n)&&n>=0)&&x.minutes&&x.capacity&&x.booked<=x.capacity&&x.booked>=active.filter(r=>r.status==='Confirmed').length,'Check capacity and confirmed places.')
+    if(isEvent(x)){
+     for(const k of ['alt','includes','bring'])check(typeof x[k]==='string'&&x[k].length<=5000)
+     if(x.endDate){
+      check(/^\d{4}-\d\d-\d\d$/.test(x.endDate)&&shift(x.endDate,0)===x.endDate&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x.endTime),'Choose a valid event end date and time.')
+      x.minutes=(Date.parse(x.endDate+'T'+x.endTime+':00+05:30')-Date.parse(x.date+'T'+x.time+':00+05:30'))/60000
+      check(x.minutes>0&&x.minutes<=525600,'The event must finish after it starts and within one year.')
+     }
+     const source=next.slots.find(v=>v.id===(i<0?b.copyFrom:b.id))
+     x.photo=b.remove?'':savePhoto(b.src)||source?.photo||''
+    }else{
+     for(const k of ['photo','alt','bring','includes','endDate','endTime'])delete x[k]
+    }
     x.id=i<0?randomUUID():b.id
     if(i<0)next.slots.push(x);else next.slots[i]=x
    }
   }
-  next.lastEdit=state.version+1;commit(next);return send(adminData())
+  const before=photoRefs(state),after=photoRefs(next)
+  next.lastEdit=state.version+1;commit(next)
+  for(const old of before)if(!after.has(old))db.prepare('DELETE FROM photos WHERE id=?').run(old)
+  return send(adminData())
+ }
+ if(path.startsWith('/photo/')){
+  const id=path.slice(7)
+  if(!photoRefs(auth?state:publicData()).has(id))return send('Unavailable','text/plain',404)
+  const row=db.prepare('SELECT bytes FROM photos WHERE id=?').get(id)
+  if(!row)return send('Unavailable','text/plain',404)
+  res.setHeader('Cache-Control','private,max-age=0,must-revalidate')
+  return send(Buffer.from(row.bytes),'image/webp')
  }
  if(Object.hasOwn(files,path)){res.setHeader('Cache-Control','public,max-age=0,must-revalidate');return send(readFileSync('.'+path),files[path])}
  if(path==='/logo-wide'||path==='/logo-compact'){

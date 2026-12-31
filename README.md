@@ -58,3 +58,9 @@ In /admin → Zoom & calendar paste one complete Zoom meeting URL and select Sav
 When instant confirmation is enabled and a shared URL is present, online bookings take a space immediately without payment or identity verification. Pending requests made earlier still require manual approval. In-person bookings always require confirmation. Each booking has a unique private page. Anyone with that page address can access the confirmed joining details. Cancelling disables that page but cannot revoke a previously copied Zoom URL or remove imported events. Use a Zoom waiting room for a shared meeting.
 
 The private page provides Google Calendar and .ics options. Confirmed email notifications include a calendar attachment. Set SITE_URL to your HTTPS address if RAILWAY_PUBLIC_DOMAIN is unavailable. Email and WhatsApp delivery require the provider settings described above. After a schedule change have clients revisit the page and replace their saved events.
+
+## Publishing events and photos
+
+In Workshops and Retreats, choose + Workshop or + Retreat. Save as Hidden to keep a draft. Set an end date and time for multi-day stays. Choose Open and save to accept booking requests. Enable the Workshops and Retreats page in Website settings for public visibility.
+
+Use Page photos to upload a portrait, up to three gallery images and page banners. The browser resizes uploads to WebP. Photos share the SQLite database on the persistent volume, so include it in backups.
