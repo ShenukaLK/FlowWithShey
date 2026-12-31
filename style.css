@@ -239,3 +239,21 @@ footer .bar{flex-wrap:wrap;gap:10px 20px;padding-block:22px}
  .paths{gap:6px}
  .photoForm{padding:12px}.photoForm a{display:block;margin:10px 0}
 }
+.hello{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:7%;overflow-wrap:anywhere}
+.hello>div{min-width:0}
+.hello>img{aspect-ratio:4/5;border-radius:48% 48% 18px 18px / 28% 28% 18px 18px}
+.hello p{max-width:42ch;margin:20px 0 30px;font-size:18px}
+.hello .address{font:italic 23px Georgia;color:#65543e}
+.reach{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:17px 0;border-bottom:1px solid #d5d4c6;font:clamp(19px,2vw,27px) Georgia}
+.reach small{display:block;margin-bottom:6px;font:600 10px/1.5 Arial;letter-spacing:.17em}
+.reach b{font:20px Arial;border-radius:50%;padding:10px 13px;background:#eeebdf}
+.reach:hover b{background:#384935;color:#fff}
+.hello .actions{margin-top:24px;flex-wrap:wrap}
+.hero img[src="/balance.webp"],.mast img[src="/balance.webp"]{object-position:50% 87%;filter:saturate(.73) sepia(.12);max-height:630px}
+.portrait img[src="/wheel.webp"]{filter:saturate(.7) sepia(.14);object-position:50% 78%;aspect-ratio:4/5;max-height:none}
+.replyText{height:clamp(205px,40vh,440px);font:16px/1.5 system-ui}
+@media(max-width:850px){
+ .hello{grid-template-columns:1fr;gap:35px}
+ .hello>img{max-width:500px;justify-self:center}
+ .hero img[src="/balance.webp"],.mast img[src="/balance.webp"]{height:auto;max-height:none;aspect-ratio:4/3}
+}

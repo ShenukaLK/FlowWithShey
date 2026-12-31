@@ -4,7 +4,7 @@ import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,mkdirSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
-import {photoFields,isEvent,passed,earliest,today,shift,render,labels,visible,available,esc,summary} from './view.js'
+import {bookingText,photoFields,isEvent,passed,earliest,today,shift,render,labels,visible,available,esc,summary} from './view.js'
 const {DATA_DIR='data',ADMIN_PASSWORD='',SITE_URL='',PORT=3000}=process.env
 mkdirSync(DATA_DIR,{recursive:true})
 const db=new DatabaseSync(DATA_DIR+'/flow.sqlite')
@@ -103,7 +103,7 @@ function publicData(){
  const photos=Object.fromEntries(Object.entries(state.photos).filter(([k])=>pages[photoFields[k][0]]))
  return {settings:s,photos,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 }
-const files={'/retreat.webp':'image/webp','/practice.webp':'image/webp','/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
+const files={'/wheel.webp':'image/webp','/balance.webp':'image/webp','/headstand.webp':'image/webp','/retreat.webp':'image/webp','/practice.webp':'image/webp','/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
 http.createServer(async(req,res)=>{
  const send=(data,type='application/json',status=200)=>{res.writeHead(status,{'Content-Type':type+(type==='image/webp'?'':'; charset=utf-8')});res.end(type==='application/json'?JSON.stringify(data):data)}
  res.setHeader('Cache-Control','no-store')
@@ -123,7 +123,8 @@ http.createServer(async(req,res)=>{
    res.setHeader('Content-Disposition','attachment; filename="Flow-with-Shey.ics"')
    return send(calendar(r,x),'text/calendar')
   }
-  return send(bookingPage(r,x),'text/html')
+  const chat=!channels.whatsapp&&state.settings.whatsapp?'https://wa.me/'+state.settings.whatsapp+'?text='+encodeURIComponent(bookingText({...r,note:''},publishSlot({...x,mode:r.mode}),{studio:true})):''
+  return send(bookingPage(r,x,chat),'text/html')
  }
  const token=req.headers.cookie?.match(/(?:^|; *)flow=([\w-]+)/)?.[1]
  const auth=sessions.get(token)?.until>Date.now()
@@ -167,8 +168,8 @@ http.createServer(async(req,res)=>{
     next.lastEdit=state.version+1
    }
    commit(next)
-   const publicDetails=summary(publishSlot({...x,mode,place:mode==='Online'?'':x.place}))
-   return send({ticket:'/booking/'+r.ticket,confirmed:immediate,ref:id.slice(0,8),link:!channels.whatsapp&&prefs.whatsapp?'https://wa.me/'+prefs.whatsapp+'?text='+encodeURIComponent('Hi Shey, could I book '+publicDetails+'?\n'+r.name+' · '+phone+'\n'+r.note+'\nReference '+id.slice(0,8)):''})
+   const message=bookingText(r,publishSlot({...x,mode}),{studio:true})
+   return send({ticket:'/booking/'+r.ticket,confirmed:immediate,ref:id.slice(0,8),link:!channels.whatsapp&&prefs.whatsapp?'https://wa.me/'+prefs.whatsapp+'?text='+encodeURIComponent(message):''})
   }
   check(auth,'Please sign in again.',401)
   if(path==='/logout'){sessions.delete(token);return send(true)}
@@ -296,6 +297,6 @@ http.createServer(async(req,res)=>{
  const data=publicData(),title=key?(admin?'Studio admin':labels[key]+' | Flow with Shey · Yoga in Colombo'):'Flow with Shey | Yoga Classes in Colombo & Online'
  const desc=esc((data.settings[key]||data.settings.intro).slice(0,160))
  const schema=JSON.stringify({'@context':'https://schema.org','@type':'WebSite',name:'Flow with Shey',url:base||undefined,description:data.settings.intro}).replaceAll('<','\\u003c')
- send(`<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">${admin||!base?'<meta name="robots" content="noindex">':'<link rel="canonical" href="'+esc(base+path)+'"><meta property="og:image" content="'+esc(base)+'/hero.webp">'}<script type="application/ld+json">${schema}</script><link rel="stylesheet" href="/style.css"><body><main>${admin?'':render(data,key)}</main><dialog></dialog><script type="module" src="/${admin?'admin':'app'}.js"></script></body></html>`,'text/html')
+ send(`<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">${admin||!base?'<meta name="robots" content="noindex">':'<link rel="canonical" href="'+esc(base+path)+'"><meta property="og:image" content="'+esc(base)+'/balance.webp">'}<script type="application/ld+json">${schema}</script><link rel="stylesheet" href="/style.css"><body><main>${admin?'':render(data,key)}</main><dialog></dialog><script type="module" src="/${admin?'admin':'app'}.js"></script></body></html>`,'text/html')
  }catch(e){if(!res.headersSent)send({error:typeof e.code==='number'?e.message:'Unable to process request.'},'application/json',typeof e.code==='number'?e.code:400)}
 }).listen(PORT)

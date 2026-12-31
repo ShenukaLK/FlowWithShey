@@ -1,4 +1,4 @@
-import {photoFields,isEvent,passed,money,labels,esc,today,shift,summary} from './view.js'
+import {bookingText,photoFields,isEvent,passed,money,labels,esc,today,shift,summary} from './view.js'
 const m=document.querySelector('main'),dlg=document.querySelector('dialog')
 m.className='wrap admin'
 let data=await (await fetch('/manage')).json(),tab='Overview',date='',past=false
@@ -92,6 +92,7 @@ function tutorial(){
  ['Online, in person or both','Select a format in the session editor. Add the studio address for physical attendance and paste the full HTTPS Zoom meeting URL for online students. Both lets students choose. Hidden format defaults mixed sessions to in person. Zoom links are private and sent with confirmed online bookings only.'],
  ['Capacity and cancellations','Total booked includes confirmed website places and manual reservations. Set capacity to the maximum. Open automatically closes when full. Fully booked closes manually. No class leaves a notice. Hidden removes the session. Cancel active requests before deleting a session.'],
  ['Repeat or edit a session','Filter by date. Edit changes that one date. Duplicate suggests the following week with zero bookings. Check its date and Zoom link before saving. Sessions do not repeat automatically. Tell booked students personally about any changes.'],
+ ['Personal replies','In Requests choose Personalise WhatsApp. Confirm an online place first for Zoom and calendar links. Edit the greeting or add a personal note, open WhatsApp and tap Send. This sends a separate message from any automatic notifications.'],
  ['Handle a booking','Requests shows contact information and attendance choices. Pending does not reserve a place. Confirm adds one place and queues confirmation messages. Cancel releases a confirmed place. Delete removes a cancelled record. Check provider activity before retrying a failed message. Accepted means the provider accepted it, not that it was delivered.'],
  ['Change your pages','In Website settings, tick the pages to display. Hiding Schedule or Workshops hides their sessions too. Expand a page to edit its text. Edit the actual fee under Schedule and update any separate pricing copy. Save website before switching tabs.'],
  ['Choose form fields','In Website settings → Booking form, untick format, location, email or message to hide it. Name and phone identify the request. Without student email only the studio can receive email. Location can still appear in private notifications.'],
@@ -171,7 +172,7 @@ function requests(){
  `<div class="seg">${['All','Pending','Confirmed','Cancelled','Delivery'].map(v=>`<button data-a="inbox" data-id="${v}" aria-pressed="${v===inbox}">${v}</button>`).join('')}</div>`+
  (rows.map(r=>{
  const x=data.slots.find(x=>x.id===r.slot)
- return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)}</h3>${r.status!=='Cancelled'?`<a class="under" target="_blank" href="/booking/${r.ticket}">Private booking page ↗</a><br>`:''}<a href="tel:+${esc(r.phone)}">+${esc(r.phone)}</a> · <a href="https://wa.me/${esc(r.phone)}" target="_blank" rel="noopener">WhatsApp ↗︎</a><p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
+ return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)}</h3>${r.status!=='Cancelled'?`<a class="under" target="_blank" href="/booking/${r.ticket}">Private booking page ↗</a><br>`:''}<a href="tel:+${esc(r.phone)}">+${esc(r.phone)}</a> · ${x&&r.status!=='Cancelled'?`<button type="button" data-a="reply" data-id="${r.id}">Personalise WhatsApp</button>`:''}<p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
  }).join('')||'<p>No matching booking requests.</p>')
 }
 function edit(id,copy,type='Class'){
@@ -242,6 +243,21 @@ m.onchange=e=>{if(e.target.id==='date'){date=e.target.value;draw()}}
 m.onclick=async e=>{
  const {a,id}=e.target.closest("[data-a]")?.dataset||{}
  if(!a)return
+ if(a==='reply'){
+  const r=data.requests.find(v=>v.id===id),x=data.slots.find(v=>v.id===r.slot)
+  const url=r.ticket?location.origin+'/booking/'+r.ticket:''
+  const draft=bookingText(r,x,{zoom:data.sharedZoom||x.zoom,url})
+  dlg.innerHTML=`<button class="close" aria-label="Close">×</button><small>${r.status} · +${esc(r.phone)}</small><h2>Message ${esc(r.name)}</h2><label>Personalise your WhatsApp message<textarea rows="13" class="replyText"></textarea></label><p>${r.consent?'':'Check that the client agrees to WhatsApp updates. '}${r.status==='Pending'?'Confirm the place first to include joining details. ':r.mode==='Online'&&!(data.sharedZoom||x.zoom)?'Add a Zoom link in Zoom & calendar. ':''}Review the message and tap Send in WhatsApp.</p><div class="actions"><a class="btn" target="_blank" rel="noreferrer">Open WhatsApp ↗</a><button class="light">Copy message</button></div>`
+  const box=dlg.querySelector('textarea'),open=dlg.querySelector('a')
+  box.value=draft
+  box.oninput=()=>open.href='https://wa.me/'+r.phone+'?text='+encodeURIComponent(box.value)
+  box.oninput()
+  dlg.querySelector('.close').onclick=()=>dlg.close()
+  dlg.querySelector('.light').onclick=async e=>{
+   try{await navigator.clipboard.writeText(box.value);e.target.textContent='Copied'}catch{box.select();e.target.textContent='Select Copy'}
+  }
+  dlg.showModal();dlg.scrollTop=0;return
+ }
  if(a==='out'){await post('logout',{});location.reload();return}
  if(a==='retreat'||a==='workshop')return edit('',false,a==='retreat'?'Retreat':'Workshop')
  if(['new','edit','copy'].includes(a))return edit(id,a==='copy')

@@ -22,7 +22,7 @@ export async function send(r,x,settings,key){
  const url=origin&&r.ticket&&r.status==='Confirmed'?origin+'/booking/'+r.ticket:''
  const fields=[r.status==='Pending'?'Request received · awaiting confirmation':r.status,x.title,x.date,x.time+' Sri Lanka time '+(x.endDate?'until '+x.endDate+' '+x.endTime:'('+x.minutes+' min)'),r.mode||'As arranged',r.mode==='Online'?(zoom||'Online · link to follow'):x.place||'By arrangement',r.name,r.id.slice(0,8),studio?'+'+r.phone:url?'Save to calendar '+url:'Flow with Shey']
  const [status,title,date,time,mode,place,name,ref,contact]=fields
- const body=['Flow with Shey',status,'',title,date+' · '+time,mode,place,url?'Booking and calendar · '+url:'','Instructor · '+x.teacher,'LKR '+x.price,'','Student · '+name,'Reference · '+ref,studio?[contact,r.email,r.note].join('\n'):''].join('\n')
+ const body=[studio?'Flow with Shey':'Hi '+name.trim().split(/\s+/)[0]+',',!studio&&r.status==='Confirmed'?'Your place is confirmed. I look forward to practising with you!':status,'',title,date+' · '+time,mode,place,url?'Booking and calendar · '+url:'','Instructor · '+x.teacher,'LKR '+x.price,'','Student · '+name,'Reference · '+ref,studio?[contact,r.email,r.note].join('\n'):'\nShey · Flow with Shey'].join('\n')
  const options={method:'POST',signal:AbortSignal.timeout(12000)}
  let result
  if(email){

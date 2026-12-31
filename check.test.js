@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {randomUUID} from 'node:crypto'
-import {summary,available,today,shift} from './view.js'
+import {bookingText,summary,available,today,shift} from './view.js'
 
 test('student privacy, pending requests, last place, cancellation and page controls',async t=>{
  const dir=mkdtempSync(tmpdir()+'/shey-'),password=randomUUID(),port=33819
@@ -128,4 +128,17 @@ test('provider messages include date, format and a private link only after onlin
   }
  }
  assert.equal(out.length,24)
+})
+
+test('WhatsApp draft includes private details only for the appropriate booking',()=>{
+ const x={title:'Yin',date:'2027-02-10',time:'18:30',price:2000,place:'Studio',mode:'Both',minutes:60}
+ const r={name:'Ann Smith',mode:'Online',status:'Confirmed',id:'sample12',phone:'12025550199'}
+ const links={zoom:'https://zoom.us/j/123',url:'https://example.org/booking/test'}
+ const draft=bookingText(r,x,links)
+ for(const v of ['Hi Ann,','6:30 pm','*Yin*',links.zoom,links.url])assert.ok(draft.includes(v))
+ assert.ok(!draft.includes('Studio'))
+ const pending=bookingText({...r,status:'Pending'},x,links)
+ assert.doesNotMatch(pending,/zoom.us|booking\/test/)
+ assert.doesNotMatch(bookingText({...r,mode:'In person'},x,links),/zoom.us/)
+ assert.doesNotMatch(bookingText(r,x,{...links,studio:true}),/zoom.us|booking\/test/)
 })

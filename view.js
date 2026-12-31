@@ -3,13 +3,28 @@ export const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;')
 export const today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
 export const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
 export const isEvent=x=>['Workshop','Retreat'].includes(x.type)
-export const photoFields={portrait:['instructor','About Shey · portrait'],gallery1:['instructor','Gallery · first photo'],gallery2:['instructor','Gallery · second photo'],gallery3:['instructor','Gallery · third photo'],events:['workshops','Workshops and Retreats · banner'],pricing:['pricing','Pricing · banner'],services:['services','Services · banner']}
+export const photoFields={contact:['contact','Contact · photo'],portrait:['instructor','About Shey · portrait'],gallery1:['instructor','Gallery · first photo'],gallery2:['instructor','Gallery · second photo'],gallery3:['instructor','Gallery · third photo'],events:['workshops','Workshops and Retreats · banner'],pricing:['pricing','Pricing · banner'],services:['services','Services · banner']}
 export const visible=(x,p)=>x.status!=='Hidden'&&p[isEvent(x)?'workshops':'schedule']
 export const passed=x=>Date.parse(x.date+'T'+x.time+':00+05:30')<=Date.now()
 export const available=x=>!passed(x)&&x.status==='Open'&&x.booked<x.capacity
 export const money=n=>'LKR '+n.toLocaleString('en-US')
 const day=(d,opt)=>new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',...opt})
 const time=x=>((Number(x.time.slice(0,2))+11)%12+1)+x.time.slice(2)+(parseInt(x.time)<12?' am':' pm')
+export function bookingText(r,x,{studio=false,zoom='',url=''}={}){
+ const confirmed=r.status==='Confirmed',online=r.mode==='Online'
+ const greeting=studio?'Hi Shey, '+(confirmed?'I’ve booked my place.':'I’d love to join this class.'):'Hi '+r.name.trim().split(/\s+/)[0]+', '+(confirmed?'your place is confirmed!':'thank you for your request. I’ll confirm availability shortly.')
+ const date=day(x.date,{weekday:'short',day:'numeric',month:'long',year:'numeric'})
+ const when=x.endDate?'until '+x.endDate+' at '+time({time:x.endTime}):'('+x.minutes+' min)'
+ const lines=[greeting,'','*'+x.title+'*',date,time(x)+' '+when+' · Sri Lanka time', [x.mode&&r.mode,!online&&x.place].filter(Boolean).join(' · '),money(x.price)].filter((v,i)=>i===1||v)
+ if(studio)lines.push('',r.name,'+'+r.phone,...(r.note?['',r.note]:[]))
+ else if(confirmed){
+  if(online&&x.mode!=='In person'&&zoom)lines.push('','*Join on Zoom*',zoom)
+  if(url)lines.push('','*Save to your calendar*',url)
+  lines.push('','See you on the mat!','Shey')
+ }
+ lines.push('','Booking reference · '+r.id.slice(0,8))
+ return lines.join('\n')
+}
 export const summary=x=>[x.title,x.date,time(x)+' SLST',(x.endDate?'until '+x.endDate+' '+x.endTime:x.minutes+' min'),x.mode,x.place,x.teacher,money(x.price)].filter(Boolean).join(' · ')
 const defaultLogo=`<a class="brand" href="/"><svg viewBox="0 0 52 40" width="43" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="26" cy="6" r="4" fill="#be734e" stroke="none"/><path d="M26 35Q11 24 26 13Q41 24 26 35ZM26 35Q6 33 6 12Q21 14 26 35Q31 14 46 12Q46 33 26 35ZM26 35Q11 41 1 25L10 26M26 35Q41 41 51 25L42 26"/></svg>Flow <i>with</i> Shey</a>`
 export const monday=()=>shift(today(),-((new Date(today()).getUTCDay()+6)%7))
@@ -27,7 +42,7 @@ export function render(d,key,start=monday(),selected='',filter='All'){
  ].filter(([,url])=>url)
  const social=networks.length?`<div class="socials">${networks.map(([name,url,icon])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none">${icon}</svg>${name}</a>`).join('')}</div>`:''
  const foot=`<footer><div class="wrap bar">${logo}${social}${p.contact?'<a href="/contact">Get in touch →</a>':''}</div><div class="wrap credit">© ${today().slice(0,4)} Flow with Shey</div></footer>`
- const hero=`<div class="hero"><div><small>Yoga in Colombo &nbsp; / &nbsp; Online</small><h1>${esc(s.headline)}</h1><p>${esc(s.intro)}</p><div class="actions">${book}${p.instructor?'<a class="under" href="/instructor">About Shey</a>':''}</div></div><img src="/hero.webp" width="1536" height="1024" alt="A seated yoga stretch on a sunlit verandah in Colombo"></div>`
+ const hero=`<div class="hero"><div><small>Yoga in Colombo &nbsp; / &nbsp; Online</small><h1>${esc(s.headline)}</h1><p>${esc(s.intro)}</p><div class="actions">${book}${p.instructor?'<a class="under" href="/instructor">About Shey</a>':''}</div></div><img src="/balance.webp" width="828" height="871" alt="Shey practising an arm balance on the verandah"></div>`
  const dates=Array.from({length:7},(_,i)=>shift(start,i))
  const options=['Class','Private',...(p.workshops?['Workshop','Retreat']:[])]
  const week=slots.filter(x=>dates.includes(x.date)&&(filter==='All'||filter===x.type))
@@ -105,7 +120,7 @@ export function render(d,key,start=monday(),selected='',filter='All'){
  }
  function services(){
   const entries=s.services.trim().split(/\n\s*\n/).filter(Boolean)
-  return `<section class="wrap journal"><div class="mast"><div><small>Services &nbsp; / &nbsp; in studio and online</small><h1>Practise <i>with me</i></h1>${schedule}</div>${photo('services','/hero.webp','A seated stretch in a sunlit practice space')}</div>
+  return `<section class="wrap journal"><div class="mast"><div><small>Services &nbsp; / &nbsp; in studio and online</small><h1>Practise <i>with me</i></h1>${schedule}</div>${photo('services','/balance.webp','Shey practising an arm balance')}</div>
   <div class="paths">${entries.map((entry,i)=>{
     const [name,...body]=entry.trim().split('\n')
     return `<div><small>${String(i+1).padStart(2,'0')}</small><h2>${esc(name)}</h2><p>${esc(body.join('\n'))}</p>${/private|corporate/i.test(name)?enquire||schedule:schedule}</div>`
@@ -115,7 +130,7 @@ export function render(d,key,start=monday(),selected='',filter='All'){
  function about(){
   const [lead,...more]=s.instructor.split(/\n\s*\n/)
   const gallery=['gallery1','gallery2','gallery3'].filter(k=>d.photos?.[k])
-  return `<section class="wrap journal about"><div class="portrait">${photo('portrait','/practice.webp','A bolster, cork blocks and a rolled mat')}<div><small>Yoga teacher &nbsp; / &nbsp; Colombo, Sri Lanka</small><h1>About <i>Shey</i></h1><p>${esc(lead)}</p>${more.map(t=>`<p>${esc(t)}</p>`).join('')}<div class="actions">${schedule}${link('services','Explore services')}</div></div></div>
+  return `<section class="wrap journal about"><div class="portrait">${photo('portrait','/wheel.webp','Shey practising one-legged wheel pose')}<div><small>Yoga teacher &nbsp; / &nbsp; Colombo, Sri Lanka</small><h1>About <i>Shey</i></h1><p>${esc(lead)}</p>${more.map(t=>`<p>${esc(t)}</p>`).join('')}<div class="actions">${schedule}${link('services','Explore services')}</div></div></div>
   ${gallery.length?`<div class="gallery">${gallery.map(k=>photo(k)).join('')}</div>`:''}</section>`
  }
 
@@ -126,10 +141,16 @@ export function render(d,key,start=monday(),selected='',filter='All'){
  else if(key==='pricing')body=pricing()
  else if(key==='services')body=services()
  else if(key==='instructor')body=about()
- else{
- let extra=book
- if(key==='contact')extra=`<p>${esc(s.location)}</p>${s.email?`<a class="under" href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:''}${social||(!s.email?'Contact details coming soon.':'')}`
- body=`<section class="wrap inner"><small>Flow with Shey</small><h1>${labels[key]}</h1><p class="copy">${esc(s[key])}</p>${extra}</section>`
+ else if(key==='contact'){
+  const row=(href,label,value)=>href?`<a class="reach" href="${esc(href)}"><span><small>${label}</small>${esc(value)}</span><b>↗</b></a>`:''
+  body=`<section class="wrap journal hello"><div><small>Contact &nbsp; / &nbsp; Flow with Shey</small><h1>Get in <i>touch</i></h1>
+  <p>${esc(s.contact)}</p>
+  ${row(s.socialChat,'WhatsApp','Message Shey')}
+  ${row(s.email&&'mailto:'+s.email,'Email',s.email)}
+  ${row(s.whatsapp&&'tel:+'+s.whatsapp,'Call','+'+s.whatsapp)}
+  ${s.location?`<p class="address">${esc(s.location)}</p>`:''}
+  <div class="actions">${p.schedule?schedule:''}${networks.filter(([n])=>n!=='WhatsApp').map(([n,u])=>`<a class="under" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div></div>
+  ${photo('contact','/headstand.webp','Shey practising a supported headstand in the courtyard')}</section>`
  }
  return head+body+foot
 }
