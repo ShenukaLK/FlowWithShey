@@ -76,7 +76,7 @@ document.addEventListener('change',async e=>{
 function eventPanel(){
  const events=data.slots.filter(isEvent).sort((a,b)=>a.date.localeCompare(b.date))
  return `<p>${data.pages.workshops?'Published events appear on the website and in the weekly calendar.':'This page is switched off. Enable it under Website settings.'} Choose Hidden to keep a draft. Choose Open to publish.</p><div class="actions"><button data-a="workshop">+ Workshop</button><button data-a="retreat">+ Retreat</button>${data.pages.workshops?'<a href="/workshops" target="_blank">View page ↗</a>':''}</div>
- ${events.map(x=>`<div class="item">${x.photo?`<img class="preview" src="/photo/${x.photo}" alt="">`:''}<small>${x.type} · ${x.status==='Hidden'?'Draft':passed(x)?'Past':x.status}</small><h3>${esc(x.title)}</h3><p>${x.date} ${x.time} ${x.endDate?' – '+esc(x.endDate):''} · ${money(x.price)} · ${x.booked}/${x.capacity} booked</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button> <button class="light" data-a="guests" data-id="${x.id}">Roster</button></div>`).join('')||'<p>No events yet. Choose Workshop or Retreat to start a draft.</p>'}`
+ ${events.map(x=>`<div class="item">${x.photo?`<img class="preview" src="/photo/${x.photo}" alt="">`:''}<small>${x.type} · ${x.status==='Hidden'?'Draft':passed(x)?'Past':x.status}</small><h3>${esc(x.title)}</h3><p>${x.date} ${x.time} ${x.endDate?' – '+esc(x.endDate):''} · ${money(x.price)} · ${x.booked}/${x.capacity} booked</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button> <button class="light" data-a="guests" data-id="${x.id}">Roster</button> <button class="light" data-a="delSession" data-id="${x.id}">Delete</button></div>`).join('')||'<p>No events yet. Choose Workshop or Retreat to start a draft.</p>'}`
 }
 
 function tutorial(){
@@ -134,7 +134,7 @@ function overview(){
   <div>${x.minutes} min · ${esc(x.teacher)} · ${money(x.price)}</div>
   <div>${esc([x.mode==='Both'?'Online & in person':x.mode,x.mode==='Online'?'':x.place].filter(Boolean).join(' · '))}</div>
   <div class="fill"><div class="between"><b>${x.booked} / ${x.capacity} booked</b><span>${full?'Fully booked':(x.capacity-x.booked)+' open'}</span></div><progress max="${x.capacity}" value="${x.booked}" aria-label="Booked places"></progress></div>
-  <div class="cardtools"><button data-a="guests" data-id="${x.id}">${waiting?waiting+' pending':'View roster'}</button><button class="light" data-a="edit" data-id="${x.id}">Edit</button>${x.mode!=='In person'&&(data.sharedZoom||x.zoom)?`<a target="_blank" rel="noopener" href="${esc(data.sharedZoom||x.zoom)}">Zoom ↗︎</a>`:''}</div></div>`
+  <div class="cardtools"><button data-a="guests" data-id="${x.id}">${waiting?waiting+' pending':'View roster'}</button><button class="light" data-a="edit" data-id="${x.id}">Edit</button><button class="light" data-a="delSession" data-id="${x.id}">Delete</button>${x.mode!=='In person'&&(data.sharedZoom||x.zoom)?`<a target="_blank" rel="noopener" href="${esc(data.sharedZoom||x.zoom)}">Zoom ↗︎</a>`:''}</div></div>`
  }
  return `<div class="between"><p>${labelDate(now,{weekday:'long',day:'numeric',month:'long'})} · Colombo</p><button data-a="new">+ Add session</button></div>
  <div class="seg">${options([['today','Today'],['week','Next 7 days'],['all','All upcoming']],scope,'period')}</div>
@@ -182,7 +182,7 @@ function pagePanel(){
  ${item.title?`<p>${esc(item.body.slice(0,180))}</p>`:''}
  <div class="toolsRow">${control('edit','Edit',item.id)}${control('copy','Duplicate',item.id)}${control('toggle',item.published?'Hide':'Publish',item.id)}${control('up','↑ Up',item.id,!i)}${control('down','↓ Down',item.id,i===page.items.length-1)}${control('remove','Delete',item.id)}</div></div>`).join('')}
  ${!page.items.length&&key!=='schedule'?`<p>Add your first ${noun} above.</p>`:''}
- ${['pricing','services'].includes(key)?`<h3>Scheduled ${key==='pricing'?'class fees':'services'}</h3><p>These entries come from Schedule. All dates and statuses are shown here, including past and hidden sessions. Editing a session updates its actual fee or description; the public list only includes eligible upcoming sessions.</p>${data.slots.filter(x=>!isEvent(x)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="entryRow"><small>${esc(x.date)} · ${esc(x.time)} · ${esc(x.status)}</small><h3>${esc(x.title)} · ${money(x.price)}</h3><p>${esc(x.description)}</p><button data-a="edit" data-id="${esc(x.id)}">Edit session</button></div>`).join('')||'<p>No scheduled classes.</p>'}`:''}</section>`
+ ${['pricing','services'].includes(key)?`<h3>Scheduled ${key==='pricing'?'class fees':'services'}</h3><p>These entries come from Schedule. All dates and statuses are shown here, including past and hidden sessions. Editing a session updates its actual fee or description; the public list only includes eligible upcoming sessions.</p>${data.slots.filter(x=>!isEvent(x)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="entryRow"><small>${esc(x.date)} · ${esc(x.time)} · ${esc(x.status)}</small><h3>${esc(x.title)} · ${money(x.price)}</h3><p>${esc(x.description)}</p><button data-a="edit" data-id="${esc(x.id)}">Edit session</button> <button class="light" data-a="delSession" data-id="${esc(x.id)}">Delete</button></div>`).join('')||'<p>No scheduled classes.</p>'}`:''}</section>`
 }
 function contentAction(op,id){
  const key=editors[tab],page=data.content[key],noun=nouns[key]
@@ -308,7 +308,7 @@ m.onclick=async e=>{
  if(!a)return
  if(a==='content')return contentAction(e.target.closest('[data-op]').dataset.op,id)
  if(a==='delSession'){
-  if(confirm('Delete this session? This cannot be undone.'))save({action:'delete',id})
+  if(confirm('Delete this session from Schedule, Services and Pricing (where listed)? This cannot be undone. Sessions with active bookings cannot be deleted.'))save({action:'delete',id})
   return
  }
  if(a==='reply'){
