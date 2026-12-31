@@ -1,1 +1,1 @@
-{"name":"flow-with-shey","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.js"}}
+{"name":"flow-with-shey","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.js"},"dependencies":{"web-push":"3.6.7"}}

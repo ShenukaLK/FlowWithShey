@@ -1,0 +1,6 @@
+{
+ "name":"Flow with Shey Studio","short_name":"Shey Studio","id":"/studio/","start_url":"/studio/","scope":"/studio/",
+ "display":"standalone","background_color":"#faf7ef","theme_color":"#213f34",
+ "icons":[{"src":"icon192.png","sizes":"192x192","type":"image/png"},{"src":"icon512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}],
+ "shortcuts":[{"name":"Requests","url":"/studio/#requests"},{"name":"Bookings","url":"/studio/#bookings"}]
+}

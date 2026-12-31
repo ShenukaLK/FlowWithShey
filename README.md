@@ -64,3 +64,11 @@ The private page provides Google Calendar and .ics options. Confirmed email noti
 In Workshops and Retreats, choose + Workshop or + Retreat. Save as Hidden to keep a draft. Set an end date and time for multi-day stays. Choose Open and save to accept booking requests. Enable the Workshops and Retreats page in Website settings for public visibility.
 
 Use Page photos to upload a portrait, up to three gallery images and page banners. The browser resizes uploads to WebP. Photos share the SQLite database on the persistent volume, so include it in backups.
+
+## Shey Studio mobile app
+
+Open /studio/ over HTTPS and add the app to the phone’s Home Screen. Sign in with the admin password. Sessions last eight hours or up to seven days on a trusted device if selected. Restarting the service ends sign-ins. The dashboard requires a network connection. No client records are cached for offline use.
+
+Under More, enable and test alerts on each device. Push keys and subscriptions live in the same SQLite volume as the website. New requests and instant confirmations trigger generic alerts without client information. Alerts are independent of the login expiry. Use Disable alerts or sign out in the app to disconnect this device. Set SITE_URL to the public HTTPS origin on other hosts.
+
+Bookings → Send reminder prepares an editable WhatsApp draft. The studio operator finishes sending in WhatsApp. This does not schedule or automatically send a client reminder.

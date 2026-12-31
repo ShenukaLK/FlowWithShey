@@ -17,6 +17,7 @@ test('student privacy, pending requests, last place, cancellation and page contr
  let cookie=''
  const send=(path,b)=>fetch(url+path,{method:'POST',headers:{cookie,'X-Flow':'1','content-type':'application/json'},body:JSON.stringify(b)})
  assert.equal((await send('/save',{})).status,401)
+ assert.equal((await send('/studio/push',{action:'status'})).status,401)
  cookie=(await send('/login',{password})).headers.get('set-cookie').split(';')[0]
  const get=async()=>await (await fetch(url+'/manage',{headers:{cookie}})).json()
  let d=await get()
@@ -147,4 +148,30 @@ test('WhatsApp draft includes private details only for the appropriate booking',
  }
  assert.doesNotMatch(bookingText(r,x,{url:links.url}),/Join on Zoom|undefined/)
  assert.doesNotMatch(bookingText(r,x,{...links,studio:true}),/zoom.us|booking\/test/)
+})
+
+test('push registration persists, limits delivery to registered devices and clears expired subscriptions',async t=>{
+ const {studioPush}=await import('./push.js')
+ const {DatabaseSync}=await import('node:sqlite')
+ const webpush=(await import('web-push')).default
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ const push=studioPush(db,'https://example.org')
+ const endpoint='https://web.push.apple.com/test'
+ const subscription={endpoint,keys:{p256dh:push.publicKey,auth:Buffer.alloc(16).toString('base64url')}}
+ assert.throws(()=>push.subscribe({...subscription,endpoint:'https://example.org/push'}))
+ push.subscribe(subscription)
+ const again=studioPush(db,'https://example.org')
+ assert.equal(again.publicKey,push.publicKey)
+ assert.ok(again.has(endpoint))
+ const sent=[]
+ t.mock.method(webpush,'sendNotification',async (device,payload,options)=>{
+  webpush.generateRequestDetails(device,payload,options)
+  sent.push(payload)
+  if(JSON.parse(payload).type==='Confirmed')throw Object.assign(Error(),{statusCode:410})
+ })
+ assert.ok(await again.notify('Pending'))
+ assert.equal(await again.notify('Confirmed'),false)
+ assert.deepEqual(sent,['{"type":"Pending"}','{"type":"Confirmed"}'])
+ assert.equal(push.has(endpoint),false)
 })

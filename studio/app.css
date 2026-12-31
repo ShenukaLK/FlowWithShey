@@ -1,0 +1,21 @@
+*{box-sizing:border-box}
+:root{--pine:#213f34;--paper:#faf7ef;--clay:#984f35;--line:#e6e1d5;color:var(--pine);background:#e8e7df;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{margin:0}main{margin:auto;max-width:620px;min-height:100dvh;background:var(--paper);padding:calc(18px + env(safe-area-inset-top)) 20px calc(112px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+h1,h2,h3,.brand{font:normal 39px/1.12 Georgia;margin:10px 0;letter-spacing:-.04em}h2{font-size:27px}h3,.brand{font-size:23px}i,small{color:var(--clay)}small{display:block;text-transform:uppercase;font-size:10px;font-weight:700;letter-spacing:.16em}p{color:#58635b;font-size:15px;margin:8px 0 16px;white-space:pre-line}
+a{color:inherit}button,.btn,input,textarea{border-radius:24px;font:inherit;border:0;padding:12px 17px;min-height:46px}
+button,.btn{background:var(--pine);color:white;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;gap:6px;align-items:center;justify-content:center;text-decoration:none}button:disabled{opacity:.55}.soft{background:#eaf0e6;color:var(--pine)}.danger{color:var(--clay);background:#f8ede4}
+input,textarea{width:100%;margin:7px 0 15px;background:#fff;border:1px solid #d1d6c9;border-radius:14px;color:inherit}textarea{height:38dvh}label,summary{font-size:14px;font-weight:600;cursor:pointer}
+.login{max-width:420px;margin:auto;padding:6px 5px}.login img{display:block;width:100%;height:clamp(148px,28dvh,280px);object-fit:cover;object-position:center 83%;border-radius:150px 150px 20px 20px;margin:8px 0 22px;filter:saturate(.72) sepia(.12)}.login button{width:100%}
+header,.row,.brand,.tools,nav{display:flex;align-items:center;justify-content:space-between;gap:9px}.brand{justify-content:flex-start}.brand img{width:36px;border-radius:12px}.brand i{margin:0 -5px}header{margin-bottom:20px}header span{font-size:12px}.on:before{content:"";display:inline-block;width:8px;height:8px;background:#538864;border-radius:50%;margin-right:6px}
+.banner{padding:22px;border-radius:26px;background:var(--pine);color:white;margin-bottom:22px}.banner small,.banner i{color:#f6c99d}.banner h1{margin-bottom:24px}
+.row>*{flex:1}.banner a{border-top:1px solid #ffffff42;padding-top:12px;color:#f3eddb;font-size:13px;text-decoration:none}.banner b{display:block;font:32px Georgia;color:white}
+article,details.install{background:white;border:1px solid var(--line);border-radius:22px;padding:19px;margin:12px 0}
+article h3{margin:7px 0}.tools{flex-wrap:wrap;justify-content:flex-start}.tools>*{flex:auto}article details{padding:12px 0;border-top:1px solid var(--line)}article details p{margin-bottom:0}article small{line-height:1.8}.muted{background:#f0eee5;padding:20px;border-radius:20px}.install summary{padding:2px}.stack a{display:block;padding:15px 0}
+nav{position:fixed;bottom:0;width:min(100%,620px);left:50%;transform:translateX(-50%);background:#fffef9;border-top:1px solid var(--line);padding:8px 8px calc(9px + env(safe-area-inset-bottom));gap:2px}
+nav a{position:relative;text-align:center;flex:1;font-size:12px;padding:8px 0;border-radius:16px;text-decoration:none}nav svg{display:block;margin:0 auto 4px}nav [aria-current]{background:#e6ecdf;font-weight:700}nav b{position:absolute;top:0;right:14%;background:var(--clay);color:white;border-radius:14px;min-width:18px}
+dialog{width:min(94%,490px);border:0;background:var(--paper);color:inherit;padding:20px;border-radius:24px;max-height:90dvh;overflow-wrap:anywhere}dialog::backdrop{background:#10231ca6}dialog button.close{float:right;font-size:20px}
+output:not(:empty){position:fixed;bottom:105px;width:max-content;max-width:90%;background:#263e34;color:white;padding:13px 20px;border-radius:18px;left:50%;transform:translateX(-50%);font-size:14px}
+@media(max-width:370px){main{padding-left:12px;padding-right:12px}.banner{padding:17px}article{padding:15px}h1{font-size:33px}}
+.login .brand img{width:36px;height:36px;border-radius:12px;object-position:center;margin:0;filter:none}
+.remember{display:flex;gap:9px;align-items:center;font-size:13px;margin:0 0 18px;font-weight:400}
+.remember input{width:19px;height:19px;min-height:auto;flex:none;margin:0;accent-color:var(--pine)}

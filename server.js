@@ -1,3 +1,4 @@
+import {studioPush} from './push.js'
 import {calendar,bookingPage} from './calendar.js'
 import {channels,prepare,send as deliver,validEmail,phoneOf} from './notify.js'
 import http from 'node:http'
@@ -9,6 +10,9 @@ const {DATA_DIR='data',ADMIN_PASSWORD='',SITE_URL='',PORT=3000}=process.env
 mkdirSync(DATA_DIR,{recursive:true})
 const db=new DatabaseSync(DATA_DIR+'/flow.sqlite')
 db.exec('CREATE TABLE IF NOT EXISTS site(id INTEGER PRIMARY KEY, value TEXT)')
+const push=studioPush(db,SITE_URL||(process.env.RAILWAY_PUBLIC_DOMAIN?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'https://flowwithshey-production.up.railway.app'))
+const studioFiles={'/studio/':['index.html','text/html'],'/studio/app.js':['app.js','text/javascript'],'/studio/app.css':['app.css','text/css'],'/studio/sw.js':['sw.js','text/javascript'],'/studio/app.webmanifest':['app.webmanifest','application/manifest+json']}
+for(const size of [180,192,512])studioFiles['/studio/icon'+size+'.png']=['icon'+size+'.png','image/png']
 function seed(){
  const slots=[]
  for(const c of JSON.parse(readFileSync('seed.json'))){
@@ -140,8 +144,9 @@ http.createServer(async(req,res)=>{
   }
   if(path==='/login'){
    check(ADMIN_PASSWORD.length>=14&&b.password===ADMIN_PASSWORD,ADMIN_PASSWORD.length<14?'Set ADMIN_PASSWORD to at least 14 characters in Railway and deploy the change.':'That password didn’t match. Please try again.',401)
-   const id=randomUUID(); sessions.set(id,{until:Date.now()+28800000})
-   res.setHeader('Set-Cookie','flow='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800'+(prod?'; Secure':''))
+   const duration=b.remember===true?604800:28800
+   const id=randomUUID(); sessions.set(id,{until:Date.now()+duration*1000})
+   res.setHeader('Set-Cookie','flow='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+duration+(prod?'; Secure':''))
    return send(true)
   }
   if(path==='/book'){
@@ -168,11 +173,21 @@ http.createServer(async(req,res)=>{
     next.lastEdit=state.version+1
    }
    commit(next)
+   void push.notify(r.status).catch(()=>{})
    const message=bookingText(r,publishSlot({...x,mode}),{studio:true})
    return send({ticket:'/booking/'+r.ticket,confirmed:immediate,ref:id.slice(0,8),link:!channels.whatsapp&&prefs.whatsapp?'https://wa.me/'+prefs.whatsapp+'?text='+encodeURIComponent(message):''})
   }
   check(auth,'Please sign in again.',401)
-  if(path==='/logout'){sessions.delete(token);return send(true)}
+  if(path==='/logout'){sessions.delete(token);if(b.endpoint)push.remove(b.endpoint);return send(true)}
+  if(path==='/studio/push'){
+   if(b.action==='subscribe')push.subscribe(b.subscription)
+   else if(b.action==='remove')push.remove(b.endpoint)
+   else if(b.action==='test'){
+    check(typeof b.endpoint==='string'&&b.endpoint&&push.has(b.endpoint),'Enable notifications first.')
+    check(await push.notify('Test',b.endpoint),'Could not deliver the test. Disable alerts and enable them again.')
+   }else check(b.action==='status')
+   return send({key:push.publicKey,enabled:!!b.endpoint&&push.has(b.endpoint)})
+  }
   check(path==='/save'&&b.version>=(state.lastEdit||state.version)&&b.version<=state.version,'New activity. Reload before saving to avoid overwriting changes.',409)
   const next=structuredClone(state)
   if(b.action==='photo'){
@@ -281,6 +296,12 @@ http.createServer(async(req,res)=>{
   if(!img)return send('No image','text/plain',404)
   res.setHeader('Cache-Control','public,max-age=3600')
   return send(Buffer.from(img.split(',')[1],'base64'),'image/webp')
+ }
+ if(path==='/studio'){res.writeHead(302,{Location:'/studio/'});return res.end()}
+ if(Object.hasOwn(studioFiles,path)){
+  const [file,type]=studioFiles[path]
+  res.setHeader('X-Robots-Tag','noindex, nofollow')
+  return send(readFileSync('studio/'+file),type)
  }
  if(path==='/health')return send(true)
  if(path==='/closed-contact')return send({phone:state.settings.whatsapp})
