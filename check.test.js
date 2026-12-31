@@ -139,6 +139,12 @@ test('WhatsApp draft includes private details only for the appropriate booking',
  assert.ok(!draft.includes('Studio'))
  const pending=bookingText({...r,status:'Pending'},x,links)
  assert.doesNotMatch(pending,/zoom.us|booking\/test/)
- assert.doesNotMatch(bookingText({...r,mode:'In person'},x,links),/zoom.us/)
+ for(const mode of ['Both','In person']){
+  const physical=bookingText({...r,mode:'In person'},{...x,mode},links)
+  assert.ok(physical.includes('In person · Studio'))
+  assert.equal(physical.split(links.zoom).length,2)
+  assert.ok(physical.includes(links.url))
+ }
+ assert.doesNotMatch(bookingText(r,x,{url:links.url}),/Join on Zoom|undefined/)
  assert.doesNotMatch(bookingText(r,x,{...links,studio:true}),/zoom.us|booking\/test/)
 })

@@ -18,7 +18,7 @@ export function bookingText(r,x,{studio=false,zoom='',url=''}={}){
  const lines=[greeting,'','*'+x.title+'*',date,time(x)+' '+when+' · Sri Lanka time', [x.mode&&r.mode,!online&&x.place].filter(Boolean).join(' · '),money(x.price)].filter((v,i)=>i===1||v)
  if(studio)lines.push('',r.name,'+'+r.phone,...(r.note?['',r.note]:[]))
  else if(confirmed){
-  if(online&&x.mode!=='In person'&&zoom)lines.push('','*Join on Zoom*',zoom)
+  if(zoom)lines.push('','*Join on Zoom*',zoom)
   if(url)lines.push('','*Save to your calendar*',url)
   lines.push('','See you on the mat!','Shey')
  }
