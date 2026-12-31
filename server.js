@@ -1,3 +1,4 @@
+import {calendar,bookingPage} from './calendar.js'
 import {channels,prepare,send as deliver,validEmail,phoneOf} from './notify.js'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
@@ -27,6 +28,12 @@ function commit(next){
  state=next
  for(const r of clients)r.write('data: '+state.version+'\n\n')
 }
+state.sharedZoom??=''
+state.instant??=true
+for(const r of state.requests)r.ticket??=randomUUID()
+function meeting(x){
+ return x&&x.mode!=='In person'&&state.sharedZoom?{...x,zoom:state.sharedZoom}:x
+}
 state.settings={facebook:'',whatsappUrl:'',showFormat:true,showLocation:true,showNote:true,showEmail:true,...state.settings}
 for(const x of state.slots){
  if(!x.mode&&x.place.includes('Zoom')){x.mode='Both';x.place='Colombo'}
@@ -49,7 +56,7 @@ async function dispatch(){
  try{
  r.delivery[key]='Sending';commit(state)
  let outcome='Accepted'
- try{await deliver(r,state.slots.find(x=>x.id===r.slot),state.settings,key)}catch{outcome='Check provider'}
+ try{await deliver(r,meeting(state.slots.find(x=>x.id===r.slot)),state.settings,key)}catch{outcome='Check provider'}
  const now=state.requests.find(y=>y.id===r.id&&y.revision===r.revision)
  if(now){now.delivery[key]=outcome;commit(state)}
  }finally{busy=false}
@@ -57,6 +64,7 @@ async function dispatch(){
 setInterval(dispatch,650).unref()
 function publishSlot(x){
  const {zoom,...safe}=x
+ safe.instant=Boolean(state.instant&&state.sharedZoom&&x.mode!=='In person'&&(x.mode==='Online'||state.settings.showFormat))
  if(!state.settings.showLocation||x.mode==='Online')safe.place=''
  if(!state.settings.showFormat)safe.mode=''
  return safe
@@ -90,6 +98,18 @@ http.createServer(async(req,res)=>{
  try{
  const path=req.url.split('?')[0],key=path.slice(1),prod=process.env.NODE_ENV==='production'
  const base=(SITE_URL||(process.env.RAILWAY_PUBLIC_DOMAIN?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'')).replace(/\/$/,'')
+ if(path.startsWith('/booking/')){
+  res.setHeader('X-Robots-Tag','noindex, nofollow')
+  const match=/^\/booking\/([a-f0-9-]{36})(\.ics)?$/.exec(path)
+  const r=match&&state.requests.find(v=>v.ticket===match[1])
+  const x=r&&meeting(state.slots.find(v=>v.id===r.slot))
+  if(!x||r.status==='Cancelled'||(match[2]&&r.status!=='Confirmed'))return send('This booking is unavailable.','text/plain',404)
+  if(match[2]){
+   res.setHeader('Content-Disposition','attachment; filename="Flow-with-Shey.ics"')
+   return send(calendar(r,x),'text/calendar')
+  }
+  return send(bookingPage(r,x),'text/html')
+ }
  const token=req.headers.cookie?.match(/(?:^|; *)flow=([\w-]+)/)?.[1]
  const auth=sessions.get(token)?.until>Date.now()
  if(req.method==='POST'){
@@ -122,17 +142,28 @@ http.createServer(async(req,res)=>{
    const old=state.requests.find(r=>r.slot===x.id&&r.phone===phone&&r.status!=='Cancelled')
    check(!old,'You already requested this session. Please contact Shey.')
    const id=randomUUID(),details=summary({...x,mode,place:mode==='Online'?'Zoom':x.place})
-   const r={id,slot:x.id,details,name:b.name.trim(),phone,mode,email:prefs.showEmail?b.email:'',consent:b.consent===true,note:prefs.showNote?b.note:'',status:'Pending',created:new Date().toISOString()}
+   const r={id,ticket:randomUUID(),slot:x.id,details,name:b.name.trim(),phone,mode,email:prefs.showEmail?b.email:'',consent:b.consent===true,note:prefs.showNote?b.note:'',status:'Pending',created:new Date().toISOString()}
+   const immediate=mode==='Online'&&publishSlot(x).instant
+   if(immediate)r.status='Confirmed'
    enqueue(r)
-   commit({...state,requests:[r,...state.requests]})
+   const next={...state,requests:[r,...state.requests]}
+   if(immediate){
+    next.slots=state.slots.map(v=>v.id===x.id?{...v,booked:v.booked+1}:v)
+    next.lastEdit=state.version+1
+   }
+   commit(next)
    const publicDetails=summary(publishSlot({...x,mode,place:mode==='Online'?'':x.place}))
-   return send({ref:id.slice(0,8),link:!channels.whatsapp&&prefs.whatsapp?'https://wa.me/'+prefs.whatsapp+'?text='+encodeURIComponent('Hi Shey, could I book '+publicDetails+'?\n'+r.name+' · '+phone+'\n'+r.note+'\nReference '+id.slice(0,8)):''})
+   return send({ticket:'/booking/'+r.ticket,confirmed:immediate,ref:id.slice(0,8),link:!channels.whatsapp&&prefs.whatsapp?'https://wa.me/'+prefs.whatsapp+'?text='+encodeURIComponent('Hi Shey, could I book '+publicDetails+'?\n'+r.name+' · '+phone+'\n'+r.note+'\nReference '+id.slice(0,8)):''})
   }
   check(auth,'Please sign in again.',401)
   if(path==='/logout'){sessions.delete(token);return send(true)}
   check(path==='/save'&&b.version>=(state.lastEdit||state.version)&&b.version<=state.version,'New activity. Reload before saving to avoid overwriting changes.',409)
   const next=structuredClone(state)
-  if(b.action==='logo'){
+  if(b.action==='meeting'){
+   check(typeof b.zoom==='string'&&b.zoom.length<1500&&(!b.zoom||/^https:\/\/([a-z0-9-]+\.)*zoom\.(us|com)\/(j|my|s)\/[^\s]+$/i.test(b.zoom)),'Paste the complete Zoom meeting URL, including the passcode if provided.')
+   next.sharedZoom=b.zoom
+   next.instant=b.instant===true
+  }else if(b.action==='logo'){
    const images=b.images
    for(const k of ['wide','compact'])check(typeof images[k]==='string'&&images[k].length<700000&&(!images[k]||/^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(images[k])),'Please use a smaller logo.')
    next.images={wide:images.wide,compact:images.compact}

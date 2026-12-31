@@ -50,3 +50,11 @@ Check Requests for each provider's status. Accepted indicates the API accepted a
 The dashboard shows upcoming sessions, booked places, booking value at current listed rates and pending requests. The pending count covers all dates. Date and class filters narrow the appointment cards. Open a roster for named requests and manual totals. Listing value is an estimate, not a record of payments.
 
 The calendar shows the previous four weeks of saved classes. Booking closes at the session start in Asia/Colombo. A closed class offers a call and a prefilled WhatsApp chat using the studio number from Website settings, including when the Contact page is hidden. With no number saved, students are prompted to select another date.
+
+## Shared Zoom and calendar
+
+In /admin → Zoom & calendar paste one complete Zoom meeting URL and select Save Zoom settings. This takes precedence over individual links for all existing and new online sessions. Mark classes Online or Both. For Both, turn on the format selector in Website settings so students can choose Online. Leave the shared link blank to use individual links with manual approval.
+
+When instant confirmation is enabled and a shared URL is present, online bookings take a space immediately without payment or identity verification. Pending requests made earlier still require manual approval. In-person bookings always require confirmation. Each booking has a unique private page. Anyone with that page address can access the confirmed joining details. Cancelling disables that page but cannot revoke a previously copied Zoom URL or remove imported events. Use a Zoom waiting room for a shared meeting.
+
+The private page provides Google Calendar and .ics options. Confirmed email notifications include a calendar attachment. Set SITE_URL to your HTTPS address if RAILWAY_PUBLIC_DOMAIN is unavailable. Email and WhatsApp delivery require the provider settings described above. After a schedule change have clients revisit the page and replace their saved events.

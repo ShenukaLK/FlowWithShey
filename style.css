@@ -151,3 +151,11 @@ footer .bar{flex-wrap:wrap;gap:10px 20px;padding-block:22px}
  .credit{text-align:center}.inner .socials{align-items:stretch;flex-direction:column}
 }
 @media(max-width:670px){.practices{grid-template-columns:1fr}.practice .reserve{gap:6px}}
+.ticket{max-width:580px;width:92%;margin:7vh auto}
+.ticket section,#meeting{background:#edf0e5;padding:clamp(20px,5vw,44px);border-radius:22px;margin:28px auto}
+.ticket h1{font-size:clamp(32px,6vw,46px)}
+.ticket h3{margin-top:34px}
+.ticket section a:not(.btn){display:block;text-decoration:underline;padding:10px 0}
+.ticket p:last-child{font-size:14px;margin-top:32px}
+#meeting input[type=url]{width:100%}
+#meeting button{margin-top:12px}

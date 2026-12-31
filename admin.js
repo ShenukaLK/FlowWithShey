@@ -2,7 +2,7 @@ import {passed,money,labels,esc,today,shift,summary} from './view.js'
 const m=document.querySelector('main'),dlg=document.querySelector('dialog')
 m.className='wrap admin'
 let data=await (await fetch('/manage')).json(),tab='Overview',date='',past=false
-const tabs=['Overview','Schedule','Requests','Website settings','Logos','Tutorial']
+const tabs=['Overview','Schedule','Requests','Zoom & calendar','Website settings','Logos','Tutorial']
 async function post(path,body){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Flow':'1'},body:JSON.stringify({...body,version:data?.version})})
  const r=await res.json()
@@ -52,6 +52,7 @@ function tutorial(){
  ['Schedule a class or workshop','Choose Schedule → Add session. Select Class, Private or Workshop. Enter the title, instructor, date, start time in Colombo, duration in minutes, LKR price and a short description. A private appointment normally has capacity 1. Save session to publish.'],
  ['Social links','Open Website settings → Social links. Paste your Instagram and Facebook profile links. For WhatsApp, leave the link empty to use your studio number or paste a link such as https://wa.me/ followed by the country code and number. Save website. The footer still shows these links if you hide the Contact page.'],
  ['Read the calendar','The week starts on Monday. Classes before 10 am appear under Morning, from 10 am under Daytime and from 5 pm under Evening. Tap a day to isolate it. Full week clears the filters. The dots below each date show which parts of the day have classes. Scroll through the cards for prices, availability and booking.'],
+ ['Zoom & calendar','Paste your meeting URL once in Zoom & calendar. Select instant confirmation for automatic access to online classes. Previously pending bookings still need approval. Clients can save the event from their private page or open the email attachment. After a change, ask them to download the updated event.'],
  ['Online, in person or both','Select a format in the session editor. Add the studio address for physical attendance and paste the full HTTPS Zoom meeting URL for online students. Both lets students choose. Hidden format defaults mixed sessions to in person. Zoom links are private and sent with confirmed online bookings only.'],
  ['Capacity and cancellations','Total booked includes confirmed website places and manual reservations. Set capacity to the maximum. Open automatically closes when full. Fully booked closes manually. No class leaves a notice. Hidden removes the session. Cancel active requests before deleting a session.'],
  ['Repeat or edit a session','Filter by date. Edit changes that one date. Duplicate suggests the following week with zero bookings. Check its date and Zoom link before saving. Sessions do not repeat automatically. Tell booked students personally about any changes.'],
@@ -93,7 +94,7 @@ function overview(){
   <div>${x.minutes} min · ${esc(x.teacher)} · ${money(x.price)}</div>
   <div>${esc([x.mode==='Both'?'Online & in person':x.mode,x.mode==='Online'?'':x.place].filter(Boolean).join(' · '))}</div>
   <div class="fill"><div class="between"><b>${x.booked} / ${x.capacity} booked</b><span>${full?'Fully booked':(x.capacity-x.booked)+' open'}</span></div><progress max="${x.capacity}" value="${x.booked}" aria-label="Booked places"></progress></div>
-  <div class="cardtools"><button data-a="guests" data-id="${x.id}">${waiting?waiting+' pending':'View roster'}</button><button class="light" data-a="edit" data-id="${x.id}">Edit</button>${x.zoom?`<a target="_blank" rel="noopener" href="${esc(x.zoom)}">Zoom ↗︎</a>`:''}</div></div>`
+  <div class="cardtools"><button data-a="guests" data-id="${x.id}">${waiting?waiting+' pending':'View roster'}</button><button class="light" data-a="edit" data-id="${x.id}">Edit</button>${x.mode!=='In person'&&(data.sharedZoom||x.zoom)?`<a target="_blank" rel="noopener" href="${esc(data.sharedZoom||x.zoom)}">Zoom ↗︎</a>`:''}</div></div>`
  }
  return `<div class="between"><p>${labelDate(now,{weekday:'long',day:'numeric',month:'long'})} · Colombo</p><button data-a="new">+ Add session</button></div>
  <div class="seg">${options([['today','Today'],['week','Next 7 days'],['all','All upcoming']],scope,'period')}</div>
@@ -112,11 +113,19 @@ function overview(){
 }
 function draw(){
  if(!data){m.innerHTML=`<div class="signin"><div><form id="login"><small>Flow with Shey &nbsp; / &nbsp; Studio</small><h1>Hi Shey,</h1><h2>How are you feeling today?</h2><p>Take a breath, then let’s look at your day.</p><label>Password<input name="password" type="password" autocomplete="current-password" required></label><output role="alert"></output><button>Sign in →</button><a href="/">Back to website</a></form></div><img src="/hero.webp" alt=""></div>`;return}
- const panels={Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
+ const panels={'Zoom & calendar':meeting,Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
  m.innerHTML=`<div class="between studio"><h3>Flow <i>with</i> Shey</h3><a href="/" target="_blank">View site ↗︎</a><button class="light" data-a="out">Sign out</button></div><div class="workspace"><aside>${tabs.map(t=>`<button class="${t===tab?'':'light'}" data-a="${t}">${t}${t==='Requests'?' ('+data.requests.filter(r=>r.status==='Pending').length+')':''}</button>`).join('')}</aside><div class="panel"><small>Studio dashboard</small><h2>${tab==='Overview'?'Hi Shey':tab}</h2><output role="status"></output>${!data.settings.whatsapp&&!data.settings.email?'<p class="warm">Bookings paused. Add a contact in Website settings.</p>':''}${panels[tab]()}</div></div>`
 }
+function meeting(){
+ return `<form id="meeting"><h3>One meeting for all online classes</h3><p>Paste the full Zoom invitation link, including the passcode. This link takes priority over individual links for online attendance on existing and new sessions. It stays off the public timetable.</p>
+ ${field('zoom',data.sharedZoom,'Shared Zoom meeting link','url')}
+ <label><input type="checkbox" name="instant" ${data.instant?'checked':''}> Confirm online places immediately</label>
+ <p>With a shared link saved, anyone who books online can receive the meeting link immediately and take a place without payment or manual approval. Untick to review each request first. In-person requests still need approval.</p>
+ <button>Save Zoom settings</button>
+ <h3>Calendar invitations</h3><p>Every confirmed client gets a private booking page with Google Calendar and an Apple Calendar / Outlook download. Confirmation emails include a calendar file. Email is ${data.channels.email&&data.settings.showEmail?'configured':'off or needs setup'}. WhatsApp automation is ${data.channels.whatsapp?'configured for opted-in clients':'not configured'}.</p></form>`
+}
 function schedule(){
- return `<div class="actions"><button data-a="new">+ Add session</button><input aria-label="Filter date" type="date" id="date" value="${date}"><button class="light" data-a="all">All dates</button><button class="light" data-a="past">${past?'Upcoming':'Past sessions'}</button></div><p>Times in Colombo. Duplicate a session to add it to another date. Contact booked students directly about changes.</p>`+data.slots.filter(x=>date?x.date===date:past?x.date<today():x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="item"><b>${x.date} · ${x.time} · ${esc(x.title)}</b><p>${x.type} · ${esc(x.mode)} · ${esc(x.place)} · ${x.booked}/${x.capacity} booked · ${x.status==='Open'&&x.booked===x.capacity?'Fully booked':x.status}</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button></div>`).join('')
+ return `<div class="actions"><button data-a="new">+ Add session</button><button class="light" data-a="Zoom &amp; calendar">Shared Zoom link</button><input aria-label="Filter date" type="date" id="date" value="${date}"><button class="light" data-a="all">All dates</button><button class="light" data-a="past">${past?'Upcoming':'Past sessions'}</button></div><p>Times in Colombo. Duplicate a session to add it to another date. Contact booked students directly about changes.</p>`+data.slots.filter(x=>date?x.date===date:past?x.date<today():x.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=>`<div class="item"><b>${x.date} · ${x.time} · ${esc(x.title)}</b><p>${x.type} · ${esc(x.mode)} · ${esc(x.place)} · ${x.booked}/${x.capacity} booked · ${x.status==='Open'&&x.booked===x.capacity?'Fully booked':x.status}</p><button data-a="edit" data-id="${x.id}">Edit</button> <button class="light" data-a="copy" data-id="${x.id}">Duplicate</button></div>`).join('')
 }
 function requests(){
  const session=data.slots.find(x=>x.id===roster)
@@ -126,26 +135,32 @@ function requests(){
  `<div class="seg">${['All','Pending','Confirmed','Cancelled','Delivery'].map(v=>`<button data-a="inbox" data-id="${v}" aria-pressed="${v===inbox}">${v}</button>`).join('')}</div>`+
  (rows.map(r=>{
  const x=data.slots.find(x=>x.id===r.slot)
- return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)}</h3><a href="tel:+${esc(r.phone)}">+${esc(r.phone)}</a> · <a href="https://wa.me/${esc(r.phone)}" target="_blank" rel="noopener">WhatsApp ↗︎</a><p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
+ return `<div class="item"><small>${r.status} · ${r.id.slice(0,8)}</small><h3>${esc(r.name)}</h3>${r.status!=='Cancelled'?`<a class="under" target="_blank" href="/booking/${r.ticket}">Private booking page ↗</a><br>`:''}<a href="tel:+${esc(r.phone)}">+${esc(r.phone)}</a> · <a href="https://wa.me/${esc(r.phone)}" target="_blank" rel="noopener">WhatsApp ↗︎</a><p>${esc(r.email)}<br>${esc(r.details)}<br>${esc(r.note)}</p>${x&&summary({...x,mode:r.mode,place:r.mode==='Online'?'Zoom':x.place})!==r.details?'<p>Changed to '+esc(summary(x))+'</p>':''}${Object.entries(r.delivery||{}).map(([key,v])=>'<sub>'+esc(key)+' · '+esc(v)+'</sub>').join('')}${x&&Object.values(r.delivery||{}).some(v=>v==='Check provider'||v==='Setup needed')?`<button class="light" data-a="Retry" data-id="${r.id}">Retry notifications</button>`:''} ${(r.status==='Pending'?['Confirmed','Cancelled']:r.status==='Confirmed'?['Cancelled']:['Delete']).map(a=>`<button data-id="${r.id}" data-a="${a}">${{Confirmed:'Confirm place',Cancelled:'Cancel request',Delete:'Delete data'}[a]}</button> `).join('')}</div>`
  }).join('')||'<p>No matching booking requests.</p>')
 }
 function edit(id,copy){
  const x={...(data.slots.find(y=>y.id===id)||{type:'Class',date:date||today(),time:'08:00',minutes:60,teacher:'Shey',place:'Colombo',price:2500,capacity:12,booked:0,status:'Open'})}
- if(copy){x.date=shift(x.date,7);x.booked=0;x.status='Open';id=''}
- const fields={type:['Session',['Class','Private','Workshop']],title:['Title'],date:['Date','date'],time:['Time','time'],minutes:['Duration in minutes','number'],mode:['Attendance',['In person','Online','Both']],place:['Studio location'],zoom:['Private Zoom link · sent after confirmation','url'],teacher:['Instructor'],price:['LKR','number'],capacity:['Capacity','number'],booked:['Total booked, including confirmed requests','number'],status:['Status',['Open','Fully booked','No class','Hidden']],description:['Description','area']}
+ if(copy){x.zoom='';x.date=shift(x.date,7);x.booked=0;x.status='Open';id=''}
+ const fields={type:['Session',['Class','Private','Workshop']],title:['Title'],date:['Date','date'],time:['Time','time'],minutes:['Duration in minutes','number'],mode:['Attendance',['In person','Online','Both']],zoom:['Zoom meeting link','url'],place:['Studio location'],teacher:['Instructor'],price:['LKR','number'],capacity:['Capacity','number'],booked:['Total booked, including confirmed requests','number'],status:['Status',['Open','Fully booked','No class','Hidden']],description:['Description','area']}
  dlg.innerHTML=`<button class="close" aria-label="Close">×</button><h2>${id?'Edit':'Add'} session</h2><form>${Object.entries(fields).map(([k,args])=>field(k,x[k],...args)).join('')}<button>Save session</button> ${id?'<button type="button" class="light">Delete</button>':''}</form>`
  dlg.querySelector('.close').onclick=()=>dlg.close()
  if(id)dlg.querySelector('.light').onclick=()=>{if(confirm('Delete this session?'))save({action:'delete',id})}
  dlg.querySelector('form').onsubmit=e=>{
  e.preventDefault()
  const slot={zoom:'',...Object.fromEntries(new FormData(e.target))}
+ if(data.sharedZoom)slot.zoom=x.zoom||''
  for(const k of ['price','minutes','capacity','booked'])slot[k]=+slot[k]
  if(tab==='Schedule'){date=slot.date;past=false}save({action:'slot',id,slot})
  }
  const f=dlg.querySelector('form')
+ const zoom=f.elements.zoom
+ const hint=document.createElement('p')
+ zoom.after(hint)
  const toggle=()=>{
-  f.elements.zoom.closest('label').hidden=f.elements.mode.value==='In person'
-  f.elements.zoom.disabled=f.elements.mode.value==='In person'
+  const physical=f.elements.mode.value==='In person'
+  zoom.readOnly=physical||!!data.sharedZoom
+  zoom.value=data.sharedZoom||x.zoom||''
+  hint.textContent=physical?'Choose Online or Both to include Zoom.':data.sharedZoom?'Using the shared link. Edit it under Zoom & calendar.':'For one link across every class, open Zoom & calendar.'
   f.elements.place.closest('label').hidden=f.elements.mode.value==='Online'
  }
  f.elements.mode.onchange=toggle;toggle()
@@ -155,6 +170,7 @@ m.onsubmit=async e=>{
  e.preventDefault()
  const settings=Object.fromEntries(new FormData(e.target))
  if(!data){try{await post('login',settings);location.reload()}catch(err){m.querySelector('output').textContent=err.message}return}
+ if(e.target.id==='meeting')return save({action:'meeting',zoom:settings.zoom.trim(),instant:!!settings.instant})
  if(e.target.id==='logos'){
   const images={...data.images}
   try{
@@ -197,9 +213,9 @@ m.onclick=async e=>{
 draw()
 if(data)new EventSource('/live').onmessage=async e=>{
  if(+e.data<=data.version)return
- if(dlg.open||['Website settings','Logos'].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
+ if(dlg.open||['Website settings','Logos','Zoom & calendar'].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
  const latest=await (await fetch('/manage')).json()
  if(!latest)return location.reload()
- if(!dlg.open&&!['Website settings','Logos'].includes(tab)&&latest.version>data.version){data=latest;draw()}
+ if(!dlg.open&&!['Website settings','Logos','Zoom & calendar'].includes(tab)&&latest.version>data.version){data=latest;draw()}
 }
 setInterval(()=>{if(data&&tab==='Overview'&&!dlg.open&&!document.hidden)draw()},60000)

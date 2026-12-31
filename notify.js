@@ -1,3 +1,4 @@
+import {calendar,joinLink} from './calendar.js'
 const env=process.env
 const {RESEND_API_KEY,EMAIL_FROM,TWILIO_ACCOUNT_SID:sid,TWILIO_AUTH_TOKEN:token,TWILIO_WHATSAPP_FROM:from,TWILIO_CONTENT_SID:template}=env
 export const channels={email:!!(RESEND_API_KEY&&EMAIL_FROM),whatsapp:!!(sid&&token&&from&&template)}
@@ -16,15 +17,17 @@ export function prepare(r,settings){
 export async function send(r,x,settings,key){
  const studio=key.startsWith('Studio'),email=key.endsWith('email')
  const to=studio?settings[email?'email':'whatsapp']:email?r.email:r.phone
- const zoom=r.status==='Confirmed'&&r.mode==='Online'&&x.zoom?x.zoom:''
- const fields=[r.status==='Pending'?'Request received · awaiting confirmation':r.status,x.title,x.date,x.time+' Sri Lanka time ('+x.minutes+' min)',r.mode||'As arranged',r.mode==='Online'?(zoom||'Online · link to follow'):x.place||'By arrangement',r.name,r.id.slice(0,8),studio?'+'+r.phone:'Flow with Shey']
+ const zoom=joinLink(r,x)
+ const origin=(env.SITE_URL||(env.RAILWAY_PUBLIC_DOMAIN?'https://'+env.RAILWAY_PUBLIC_DOMAIN:'')).replace(/\/$/,'')
+ const url=origin&&r.ticket&&r.status==='Confirmed'?origin+'/booking/'+r.ticket:''
+ const fields=[r.status==='Pending'?'Request received · awaiting confirmation':r.status,x.title,x.date,x.time+' Sri Lanka time ('+x.minutes+' min)',r.mode||'As arranged',r.mode==='Online'?(zoom||'Online · link to follow'):x.place||'By arrangement',r.name,r.id.slice(0,8),studio?'+'+r.phone:url?'Save to calendar '+url:'Flow with Shey']
  const [status,title,date,time,mode,place,name,ref,contact]=fields
- const body=['Flow with Shey',status,'',title,date+' · '+time,mode,place,'Instructor · '+x.teacher,'LKR '+x.price,'','Student · '+name,'Reference · '+ref,studio?[contact,r.email,r.note].join('\n'):''].join('\n')
+ const body=['Flow with Shey',status,'',title,date+' · '+time,mode,place,url?'Booking and calendar · '+url:'','Instructor · '+x.teacher,'LKR '+x.price,'','Student · '+name,'Reference · '+ref,studio?[contact,r.email,r.note].join('\n'):''].join('\n')
  const options={method:'POST',signal:AbortSignal.timeout(12000)}
  let result
  if(email){
   if(!validEmail(to))throw Error('No recipient')
-  result=await fetch('https://api.resend.com/emails',{...options,headers:{Authorization:'Bearer '+RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':r.id+'-'+r.status+'-'+key.split(' ')[0]+'-'+r.revision},body:JSON.stringify({from:EMAIL_FROM,to:[to],subject:'Flow with Shey · '+status+' · '+ref,text:body})})
+  result=await fetch('https://api.resend.com/emails',{...options,headers:{Authorization:'Bearer '+RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':r.id+'-'+r.status+'-'+key.split(' ')[0]+'-'+r.revision},body:JSON.stringify({from:EMAIL_FROM,to:[to],subject:'Flow with Shey · '+status+' · '+ref,text:body,attachments:r.status==='Confirmed'?[{filename:'Flow-with-Shey.ics',content:Buffer.from(calendar(r,x)).toString('base64')}]:undefined})})
  }else{
   if(!phoneOf(to))throw Error('No recipient')
   const vars=Object.fromEntries(fields.map((v,i)=>[i+1,String(v).replace(/\s+/g,' ').trim()]))
