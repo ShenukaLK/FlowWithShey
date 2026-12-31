@@ -3,7 +3,7 @@ export const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;')
 export const today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
 export const shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
 export const isEvent=x=>['Workshop','Retreat'].includes(x.type)
-export const photoFields={contact:['contact','Contact · photo'],portrait:['instructor','About Shey · portrait'],gallery1:['instructor','Gallery · first photo'],gallery2:['instructor','Gallery · second photo'],gallery3:['instructor','Gallery · third photo'],events:['workshops','Workshops and Retreats · banner'],pricing:['pricing','Pricing · banner'],services:['services','Services · banner']}
+export const photoFields={home:['','Home · main photo'],schedule:['schedule','Schedule · banner'],client:['practice/','Client app · cover'],studio:['studio/','Shey Studio · login'],admin:['admin','Admin · login'],contact:['contact','Contact · photo'],portrait:['instructor','About Shey · portrait'],gallery1:['instructor','Gallery · first photo'],gallery2:['instructor','Gallery · second photo'],gallery3:['instructor','Gallery · third photo'],events:['workshops','Workshops and Retreats · banner'],pricing:['pricing','Pricing · banner'],services:['services','Services · banner']}
 export const visible=(x,p)=>x.status!=='Hidden'&&p[isEvent(x)?'workshops':'schedule']
 export const passed=x=>Date.parse(x.date+'T'+x.time+':00+05:30')<=Date.now()
 export const available=x=>!passed(x)&&x.status==='Open'&&x.booked<x.capacity
@@ -41,8 +41,9 @@ export function render(d,key,start=monday(),selected='',filter='All'){
   ['WhatsApp',s.socialChat,'<path d="M4 17a9.5 9.5 0 1 1 3 3l-5 2z"/><path d="M8 7q-2 4 3 8t6 0l-3-2-1 1q-3-1-3-4l1-1-1-2z" fill="currentColor" stroke-width=".8"/>']
  ].filter(([,url])=>url)
  const social=networks.length?`<div class="socials">${networks.map(([name,url,icon])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none">${icon}</svg>${name}</a>`).join('')}</div>`:''
- const foot=`<footer><div class="wrap bar">${logo}${social}${p.contact?'<a href="/contact">Get in touch →</a>':''}</div><div class="wrap credit">© ${today().slice(0,4)} Flow with Shey</div></footer>`
- const hero=`<div class="hero"><div><small>Yoga in Colombo &nbsp; / &nbsp; Online</small><h1>${esc(s.headline)}</h1><p>${esc(s.intro)}</p><div class="actions">${book}${p.instructor?'<a class="under" href="/instructor">About Shey</a>':''}</div></div><img src="/balance.webp" width="828" height="871" alt="Shey practising an arm balance on the verandah"></div>`
+ const install=`<div class="invite wrap"><img width="58" height="58" src="/practice/icon192.png" alt=""><div><small>Flow with Shey app</small><h3>Book your next session with Shey</h3><p>Add the app to your home screen for quick access to classes and bookings.</p></div><div><a class="btn" href="/practice/#install">Install app</a> <a class="under" href="/practice/">Open app ↗</a></div></div>`
+ const foot=install+`<footer><div class="wrap bar">${logo}${social}${p.contact?'<a href="/contact">Get in touch →</a>':''}</div><div class="wrap credit">© ${today().slice(0,4)} Flow with Shey</div></footer>`
+ const hero=`<div class="hero"><div><small>Yoga in Colombo &nbsp; / &nbsp; Online</small><h1>${esc(s.headline)}</h1><p>${esc(s.intro)}</p><div class="actions">${book}${p.instructor?'<a class="under" href="/instructor">About Shey</a>':''}</div></div><img src="${d.photos?.home?'/photo/'+esc(d.photos?.home.id):'/balance.webp'}" width="828" height="871" alt="${esc(d.photos?.home?.alt??'Shey practising an arm balance on the verandah')}"></div>`
  const dates=Array.from({length:7},(_,i)=>shift(start,i))
  const options=['Class','Private',...(p.workshops?['Workshop','Retreat']:[])]
  const week=slots.filter(x=>dates.includes(x.date)&&(filter==='All'||filter===x.type))
@@ -136,7 +137,7 @@ export function render(d,key,start=monday(),selected='',filter='All'){
 
  let body=''
  if(!key)body=hero+(p.schedule?timetable:'')
- else if(key==='schedule')body=timetable
+ else if(key==='schedule')body=(d.photos?.schedule?`<div class="wrap scheduleCover">${photo('schedule')}</div>`:'')+timetable
  else if(key==='workshops')body=events()
  else if(key==='pricing')body=pricing()
  else if(key==='services')body=services()

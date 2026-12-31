@@ -4,7 +4,7 @@ import {channels,prepare,send as deliver,validEmail,phoneOf} from './notify.js'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,mkdirSync} from 'node:fs'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import {bookingText,photoFields,isEvent,passed,earliest,today,shift,render,labels,visible,available,esc,summary} from './view.js'
 const {DATA_DIR='data',ADMIN_PASSWORD='',SITE_URL='',PORT=3000}=process.env
 mkdirSync(DATA_DIR,{recursive:true})
@@ -104,10 +104,10 @@ function publicData(){
  if(!pages.contact)delete s.whatsapp
  for(const k in pages)if(!pages[k])delete s[k]
  if(!pages.contact)for(const k of ['email','location'])delete s[k]
- const photos=Object.fromEntries(Object.entries(state.photos).filter(([k])=>pages[photoFields[k][0]]))
+ const photos=Object.fromEntries(Object.entries(state.photos).filter(([k])=>pages[photoFields[k][0]]!==false))
  return {settings:s,photos,pages,version,slots:slots.filter(x=>visible(x,pages)&&x.date>=earliest()).map(publishSlot).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}
 }
-const files={'/wheel.webp':'image/webp','/balance.webp':'image/webp','/headstand.webp':'image/webp','/retreat.webp':'image/webp','/practice.webp':'image/webp','/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
+const files={'/client.js':'text/javascript','/install.js':'text/javascript','/wheel.webp':'image/webp','/balance.webp':'image/webp','/headstand.webp':'image/webp','/retreat.webp':'image/webp','/practice.webp':'image/webp','/hero.webp':'image/webp','/style.css':'text/css','/app.js':'text/javascript','/view.js':'text/javascript','/admin.js':'text/javascript'}
 http.createServer(async(req,res)=>{
  const send=(data,type='application/json',status=200)=>{res.writeHead(status,{'Content-Type':type+(type==='image/webp'?'':'; charset=utf-8')});res.end(type==='application/json'?JSON.stringify(data):data)}
  res.setHeader('Cache-Control','no-store')
@@ -117,9 +117,21 @@ http.createServer(async(req,res)=>{
  try{
  const path=req.url.split('?')[0],key=path.slice(1),prod=process.env.NODE_ENV==='production'
  const base=(SITE_URL||(process.env.RAILWAY_PUBLIC_DOMAIN?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'')).replace(/\/$/,'')
- if(path.startsWith('/booking/')){
+ const device=req.headers.cookie?.match(/(?:^|; *)practiceID=([a-f0-9-]{36})(?:;|$)/)?.[1]
+ const deviceKey=id=>createHash('sha256').update(id).digest('hex')
+ const remember=id=>res.setHeader('Set-Cookie','practiceID='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(id?7776000:0)+(prod?'; Secure':''))
+ if(path==='/practice/mine'){
+  const mine=device?state.requests.filter(r=>r.device===deviceKey(device)&&Date.parse(r.created)>Date.now()-7776000000):[]
+  const profile=mine[0]
+  return send({profile:profile?{name:profile.name,phone:'+'+profile.phone,email:profile.email}:null,bookings:mine.flatMap(r=>{
+   const x=state.slots.find(v=>v.id===r.slot)
+   if(!x||r.status==='Cancelled'||(x.endDate||x.date)<today())return []
+   return [{slot:x.id,status:r.status,title:x.title,date:x.date,time:x.time,mode:r.mode,ticket:'/practice/booking/'+r.ticket}]
+  }).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))})
+ }
+ if(path.startsWith('/booking/')||path.startsWith('/practice/booking/')){
   res.setHeader('X-Robots-Tag','noindex, nofollow')
-  const match=/^\/booking\/([a-f0-9-]{36})(\.ics)?$/.exec(path)
+  const match=/^\/(?:practice\/)?booking\/([a-f0-9-]{36})(\.ics)?$/.exec(path)
   const r=match&&state.requests.find(v=>v.ticket===match[1])
   const x=r&&meeting(state.slots.find(v=>v.id===r.slot))
   if(!x||r.status==='Cancelled'||(match[2]&&r.status!=='Confirmed'))return send('This booking is unavailable.','text/plain',404)
@@ -128,7 +140,7 @@ http.createServer(async(req,res)=>{
    return send(calendar(r,x),'text/calendar')
   }
   const chat=!channels.whatsapp&&state.settings.whatsapp?'https://wa.me/'+state.settings.whatsapp+'?text='+encodeURIComponent(bookingText({...r,note:''},publishSlot({...x,mode:r.mode}),{studio:true})):''
-  return send(bookingPage(r,x,chat),'text/html')
+  return send(bookingPage(r,x,chat,path.startsWith('/practice/')),'text/html')
  }
  const token=req.headers.cookie?.match(/(?:^|; *)flow=([\w-]+)/)?.[1]
  const auth=sessions.get(token)?.until>Date.now()
@@ -149,6 +161,7 @@ http.createServer(async(req,res)=>{
    res.setHeader('Set-Cookie','flow='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+duration+(prod?'; Secure':''))
    return send(true)
   }
+  if(path==='/practice/forget'){remember('');return send(true)}
   if(path==='/book'){
    const x=state.slots.find(x=>x.id===b.id)
    if(x&&visible(x,state.pages)&&passed(x))return send({closed:true,phone:state.settings.whatsapp},'application/json',409)
@@ -164,6 +177,11 @@ http.createServer(async(req,res)=>{
    check(!old,'You already requested this session. Please contact Shey.')
    const id=randomUUID(),details=summary({...x,mode,place:mode==='Online'?'Zoom':x.place})
    const r={id,ticket:randomUUID(),slot:x.id,details,name:b.name.trim(),phone,mode,email:prefs.showEmail?b.email:'',consent:b.consent===true,note:prefs.showNote?b.note:'',status:'Pending',created:new Date().toISOString()}
+   if(b.rememberBooking===true){
+    const client=device||randomUUID()
+    r.device=deviceKey(client)
+    remember(client)
+   }
    const immediate=mode==='Online'&&publishSlot(x).instant
    if(immediate)r.status='Confirmed'
    enqueue(r)
@@ -297,6 +315,14 @@ http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','public,max-age=3600')
   return send(Buffer.from(img.split(',')[1],'base64'),'image/webp')
  }
+ if(path==='/login-photo/admin'||path==='/login-photo/studio'){
+  const image=state.photos[path.split('/').pop()]
+  res.writeHead(302,{Location:image?'/photo/'+image.id:path.endsWith('admin')?'/hero.webp':'/balance.webp'});return res.end()
+ }
+ if(path==='/practice'){res.writeHead(302,{Location:'/practice/'});return res.end()}
+ if(['/practice/app.webmanifest','/practice/sw.js','/practice/icon180.png','/practice/icon192.png','/practice/icon512.png'].includes(path)){
+  return send(readFileSync('.'+path),path.endsWith('png')?'image/png':path.endsWith('js')?'text/javascript':'application/manifest+json')
+ }
  if(path==='/studio'){res.writeHead(302,{Location:'/studio/'});return res.end()}
  if(Object.hasOwn(studioFiles,path)){
   const [file,type]=studioFiles[path]
@@ -313,11 +339,11 @@ http.createServer(async(req,res)=>{
  }
  if(path==='/robots.txt')return send('User-agent: *\nDisallow: /admin\n'+(base?'Sitemap: '+base+'/sitemap.xml':''),'text/plain')
  if(path==='/sitemap.xml')return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+(base?['',...Object.keys(labels).filter(k=>state.pages[k])].map(k=>'<url><loc>'+esc(base+'/'+k)+'</loc></url>').join(''):'')+'</urlset>','application/xml')
- const admin=key==='admin'
- if(key&&!admin&&!(Object.hasOwn(labels,key)&&state.pages[key]))return send('Page unavailable','text/plain',404)
- const data=publicData(),title=key?(admin?'Studio admin':labels[key]+' | Flow with Shey · Yoga in Colombo'):'Flow with Shey | Yoga Classes in Colombo & Online'
+ const admin=key==='admin',client=path==='/practice/'
+ if(key&&!admin&&!client&&!(Object.hasOwn(labels,key)&&state.pages[key]))return send('Page unavailable','text/plain',404)
+ const data=publicData(),title=client?'Book a class · Flow with Shey':key?(admin?'Studio admin':labels[key]+' | Flow with Shey · Yoga in Colombo'):'Flow with Shey | Yoga Classes in Colombo & Online'
  const desc=esc((data.settings[key]||data.settings.intro).slice(0,160))
  const schema=JSON.stringify({'@context':'https://schema.org','@type':'WebSite',name:'Flow with Shey',url:base||undefined,description:data.settings.intro}).replaceAll('<','\\u003c')
- send(`<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">${admin||!base?'<meta name="robots" content="noindex">':'<link rel="canonical" href="'+esc(base+path)+'"><meta property="og:image" content="'+esc(base)+'/balance.webp">'}<script type="application/ld+json">${schema}</script><link rel="stylesheet" href="/style.css"><body><main>${admin?'':render(data,key)}</main><dialog></dialog><script type="module" src="/${admin?'admin':'app'}.js"></script></body></html>`,'text/html')
+ send(`<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">${admin?'':'<link rel="manifest" href="/practice/app.webmanifest"><link rel="apple-touch-icon" href="/practice/icon180.png"><meta name="theme-color" content="#faf9f4"><script src="/install.js" defer></script>'}${admin||client||!base?'<meta name="robots" content="noindex">':'<link rel="canonical" href="'+esc(base+path)+'"><meta property="og:image" content="'+esc(base)+'/balance.webp">'}<script type="application/ld+json">${schema}</script><link rel="stylesheet" href="/style.css"><body><main>${admin?'':client?'Opening Flow with Shey…':render(data,key)}</main><dialog></dialog><script type="module" src="/${admin?'admin':'app'}.js"></script></body></html>`,'text/html')
  }catch(e){if(!res.headersSent)send({error:typeof e.code==='number'?e.message:'Unable to process request.'},'application/json',typeof e.code==='number'?e.code:400)}
 }).listen(PORT)

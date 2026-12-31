@@ -257,3 +257,40 @@ footer .bar{flex-wrap:wrap;gap:10px 20px;padding-block:22px}
  .hello>img{max-width:500px;justify-self:center}
  .hero img[src="/balance.webp"],.mast img[src="/balance.webp"]{height:auto;max-height:none;aspect-ratio:4/3}
 }
+
+/* Website installation and client app */
+.invite{display:flex;align-items:center;gap:22px;background:#e7ecdf;padding:32px;border-radius:24px;margin:36px auto}
+.invite>div:first-of-type{flex:1}.invite h3{margin:5px 0}.invite p,.installPop p{margin:4px 0 12px;font-size:14px}
+.invite img,.installPop img,.addSheet img,.clientTop img{border-radius:26%;width:54px;height:54px}
+.invite .under{margin-left:10px}
+.installPop{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));right:16px;z-index:60;width:min(392px,calc(100vw - 32px));background:#fffdf6;border-radius:22px;display:flex;gap:14px;padding:21px;box-shadow:0 10px 54px #0c281b36;border:1px solid #d8ddce}
+.installPop strong{font:22px/1.15 Georgia}.installPop button,.forget{background:none;color:#385543;padding:0 10px}.installPop .btn{padding:0 18px}.installPop button:hover,.forget:hover{background:#e9ebdf}
+.scheduleCover img{display:block;width:100%;height:clamp(160px,28vw,355px);object-fit:cover;border-radius:28px;margin-top:24px}
+.client{width:min(100%,590px);margin:auto;padding:calc(14px + env(safe-area-inset-top)) 18px calc(105px + env(safe-area-inset-bottom))}
+.client .between{flex-wrap:nowrap;gap:9px;display:flex;align-items:center;flex-direction:row}
+.clientTop{margin-bottom:18px}.clientTop img{width:36px;height:36px;margin-right:4px}.clientTop .brand{font-size:23px}
+.client h1{font-size:39px;line-height:1.06;margin:18px 0}.clientCover{border-radius:22px;overflow:hidden;position:relative;background:#203f36}
+.clientCover img{width:100%;height:clamp(130px,22vh,220px);object-fit:cover;display:block}
+.clientCover h1{position:absolute;inset:0;margin:0;background:linear-gradient(15deg,#132e24d6,transparent 85%);display:flex;align-items:end;gap:.2em;color:white;padding:21px;font-size:clamp(33px,8vw,46px)}
+.clientCover h1 i{color:#ffdfbb}
+.client .weekline{margin:12px 0}.weekline button{padding:0;width:42px;min-height:42px;font-size:22px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.days button{flex-direction:column;gap:3px;padding:9px 0 1px;font-size:11px;border-radius:17px;background:#efece3;color:#374d3f;line-height:1.3}
+.days strong{font:21px Georgia}.pick{display:flex;gap:5px;flex-wrap:wrap;margin:14px 0 18px}
+.pick button{background:transparent;border:1px solid #d5d9cb;color:#244b3e;min-height:39px;font-size:13px;padding:0 13px}
+.client [aria-pressed=true],.clientBar [aria-current]{background:#234737;color:white}
+.client article,.quiet{background:white;border-radius:22px;border:1px solid #e8e3d7;margin:13px 0;padding:20px}
+.client article img{width:100%;max-height:200px;object-fit:cover;border-radius:14px;margin-bottom:14px}
+.client article h3{margin:5px 0;font-size:26px}
+.client p{font-size:15px;white-space:pre-line;margin:6px 0 16px}
+.client article summary{font-size:14px}.client article .between{border-top:1px solid #edebe2;margin-top:15px;padding-top:15px}
+.client small{font-size:10px;letter-spacing:1px}.client article span{font-size:13px;display:block}
+.clientEnd,.clientBar{display:flex;align-items:center;justify-content:space-around;gap:5px}
+.clientEnd{font-size:14px;margin:30px 0}
+.clientBar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,590px);background:#fffdf8;border-top:1px solid #e0e5d7;padding:12px 10px calc(12px + env(safe-area-inset-bottom))}
+.clientBar a{padding:14px 0;text-align:center;flex:1;font-size:14px;border-radius:40px}
+.hasApp .invite,.hasApp .clientTop .under{display:none}
+@media(display-mode:standalone){.invite,.clientTop .under{display:none}}
+@media(max-width:760px){.invite{align-items:flex-start;flex-direction:column;padding:24px;gap:16px}.client article{padding:16px}.client article button,.client article .btn{padding:0 15px}.installPop{padding:16px;gap:12px}.installPop img{width:39px;height:39px}.installPop button{padding:0 6px}}
+@media(max-width:370px){.client{padding-left:11px;padding-right:11px}.pick button{padding:0 9px}.clientBar a{font-size:13px}.client .brand{font-size:20px}}
+.client article{display:block}.client .days button{min-width:0}.hero img[src^="/photo/"]{max-height:630px}.client .pick{gap:7px}

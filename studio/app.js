@@ -13,7 +13,7 @@ async function post(path,b){
 }
 function login(){
  generation++;data=null;feed?.close();feed=null;live=false;dlg.close();dlg.innerHTML='';out.textContent=''
- main.innerHTML=`<div class="login"><div class="brand"><img class="mark" src="icon192.png" alt=""> Flow <i>with</i> Shey</div><img src="/balance.webp" alt=""><small>Private studio</small><h1>Hi <i>Shey,</i></h1><p>How are you feeling today?</p><form><input hidden name="username" value="Shey" autocomplete="username"><label>Studio password<input type="password" name="password" required autocomplete="current-password"></label><label class="remember"><input type="checkbox" name="remember">Stay signed in for up to 7 days on this phone</label><button>Sign in to my studio →</button><p role="alert"></p></form>${install()}</div>`
+ main.innerHTML=`<div class="login"><div class="brand"><img class="mark" src="icon192.png" alt=""> Flow <i>with</i> Shey</div><img src="/login-photo/studio" alt=""><small>Private studio</small><h1>Hi <i>Shey,</i></h1><p>How are you feeling today?</p><form><input hidden name="username" value="Shey" autocomplete="username"><label>Studio password<input type="password" name="password" required autocomplete="current-password"></label><label class="remember"><input type="checkbox" name="remember">Stay signed in for up to 7 days on this phone</label><button>Sign in to my studio →</button><p role="alert"></p></form>${install()}</div>`
  main.querySelector('form').onsubmit=async e=>{
   e.preventDefault()
   const f=e.target;f.querySelector('button').disabled=true

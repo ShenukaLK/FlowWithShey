@@ -72,3 +72,11 @@ Open /studio/ over HTTPS and add the app to the phone’s Home Screen. Sign in w
 Under More, enable and test alerts on each device. Push keys and subscriptions live in the same SQLite volume as the website. New requests and instant confirmations trigger generic alerts without client information. Alerts are independent of the login expiry. Use Disable alerts or sign out in the app to disconnect this device. Set SITE_URL to the public HTTPS origin on other hosts.
 
 Bookings → Send reminder prepares an editable WhatsApp draft. The studio operator finishes sending in WhatsApp. This does not schedule or automatically send a client reminder.
+
+## Client app
+
+Open /practice/ on a phone and choose Install. The website links to the app and offers a dismissible invitation. Not now snoozes the invitation for 14 days in that browser. Only the client app has the /practice/ service worker. Booking data is network-only.
+
+Clients can book without an account. Remember me is optional and uses an HttpOnly cookie to access recent saved bookings and prefill details on a personal device for up to 90 days. My bookings → Forget this device clears access in that browser without cancelling bookings. Bookings from other browsers are not imported.
+
+Page photos covers the homepage, schedule, services, pricing, About Shey, workshops and retreats, contact, both apps and the admin login. Upload individual workshop and retreat photos in the event editor.
