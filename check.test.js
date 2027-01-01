@@ -17,6 +17,7 @@ test('student privacy, pending requests, last place, cancellation and page contr
  let cookie=''
  const send=(path,b)=>fetch(url+path,{method:'POST',headers:{cookie,'X-Flow':'1','content-type':'application/json'},body:JSON.stringify(b)})
  assert.equal((await send('/save',{})).status,401)
+ assert.equal((await send('/email-test',{})).status,401)
  assert.equal((await send('/studio/push',{action:'status'})).status,401)
  cookie=(await send('/login',{password})).headers.get('set-cookie').split(';')[0]
  const get=async()=>await (await fetch(url+'/manage',{headers:{cookie}})).json()
@@ -143,8 +144,10 @@ test('provider messages include date, format and a private link only after onlin
  const config={RESEND_API_KEY:'local-test',EMAIL_FROM:'test@example.org',TWILIO_ACCOUNT_SID:'local',TWILIO_AUTH_TOKEN:'test',TWILIO_WHATSAPP_FROM:'12025550199',TWILIO_CONTENT_SID:'sample'}
  for(const [k,v] of Object.entries(config))process.env[k]=v
  const {prepare,send}=await import('./notify.js?test')
+ const emails=[]
  const out=[]
  t.mock.method(globalThis,'fetch',async(url,opt)=>{
+  if(url.includes('resend.com'))emails.push(JSON.parse(opt.body))
   out.push(url.includes('twilio')?opt.body.get('ContentVariables'):JSON.parse(opt.body).text)
   return {ok:true}
  })
@@ -157,6 +160,14 @@ test('provider messages include date, format and a private link only after onlin
   for(const k in r.delivery){
    assert.equal(r.delivery[k],'Queued')
    await send(r,x,prefs,k)
+   if(k.endsWith('email')){
+    const email=emails.at(-1)
+    assert.equal(email.to[0],k.startsWith('Student')?r.email:prefs.email)
+    assert.equal(email.reply_to,k.startsWith('Student')?prefs.email:undefined)
+    assert.equal(!!email.attachments,status==='Confirmed')
+    assert.equal(email.html.includes(x.zoom),status==='Confirmed'&&mode==='Online')
+    assert.ok(email.html.includes(x.title))
+   }
    const msg=out.at(-1)
    for(const detail of [mode,x.title,x.date,x.time])assert.ok(msg.includes(detail))
    assert.equal(msg.includes(x.zoom),status==='Confirmed'&&mode==='Online')

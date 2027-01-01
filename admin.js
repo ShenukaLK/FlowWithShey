@@ -2,7 +2,7 @@ import {bookingText,photoFields,isEvent,passed,money,labels,esc,today,shift,summ
 const m=document.querySelector('main'),dlg=document.querySelector('dialog')
 m.className='wrap admin'
 let data=await (await fetch('/manage')).json(),tab='Overview',date='',past=false
-const tabs=['Overview','Schedule','Requests','Services','Pricing','About Shey','Workshops and Retreats','Zoom & calendar','Page photos','Website settings','Logos','Tutorial']
+const tabs=['Overview','Schedule','Requests','Booking emails','Services','Pricing','About Shey','Workshops and Retreats','Zoom & calendar','Page photos','Website settings','Logos','Tutorial']
 async function post(path,body){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Flow':'1'},body:JSON.stringify({...body,version:data?.version})})
  const r=await res.json()
@@ -17,6 +17,23 @@ function field(k,v,label,type='text'){
  return '<label>'+label+(type==='area'?'<textarea rows="5" name="'+k+'">'+esc(v)+'</textarea>':Array.isArray(type)?'<select name="'+k+'">'+type.map(o=>'<option '+(v===o?'selected':'')+'>'+o+'</option>').join('')+'</select>':`<input type="${type}" name="${k}" value="${esc(v)}" ${['number','date','time','password'].includes(type)?'required':''}>`)+'</label>'
 }
 const switches={showFormat:'Online / in-person format and choice',showLocation:'Location on calendar and form',showEmail:'Student email address',showNote:'Optional message'}
+function emailPanel(){
+ const {settings:s,channels,emailSetup}=data
+ const row=(ready,title,help)=>`<div class="item"><small>${ready?'✓ Set':'Action needed'}</small><h3>${title}</h3><p>${help}</p></div>`
+ return `<p>Clients receive a request acknowledgement or an instant confirmation. Confirmed bookings include a calendar invitation. Online confirmations also include the Zoom link when set.</p>
+ <div class="pageHead"><h3>Test your studio inbox</h3><p>${esc(s.email)||'Add your studio email in Website settings.'}</p>
+ <button data-a="emailTest" ${channels.email&&s.email?'':'disabled'}>Send test email</button>
+ <p id="testResult" role="status">This sends one email to the studio only. Check your inbox and spam folder.</p></div>
+ <h3>Resend setup</h3>
+ <p>1. <a class="under" href="https://resend.com/domains" target="_blank" rel="noopener">Verify flowwithshey.com in Resend ↗</a>. Add the exact sending records to Spaceship Advanced DNS. Leave the Railway records in place.</p>
+ <p>2. Create a sending-only <a class="under" href="https://resend.com/api-keys" target="_blank" rel="noopener">API key ↗</a>. Save it in Railway → FlowWithShey → Variables. Deploy after adding both variables below.</p>
+ ${row(emailSetup.key,'RESEND_API_KEY','Use the private sending key from Resend.')}
+ ${row(emailSetup.sender,'EMAIL_FROM',esc(emailSetup.sender)||'Flow with Shey &lt;bookings@flowwithshey.com&gt;')}
+ ${row(s.email,'Studio inbox',esc(s.email)||'Set a working email address for replies and test messages.')}
+ ${row(s.showEmail,'Client email field','Enable Email in the booking form to collect client addresses.')}
+ <button data-a="Website settings" class="light">Website settings →</button>
+ <p>“Set” means a value is present. Send a test to verify delivery. In Requests, “Accepted” means the provider accepted the email. Check <a class="under" href="https://resend.com/emails" target="_blank" rel="noopener">Resend ↗</a> for delivery results.</p>`
+}
 function settings(){
  const s=data.settings
  const names={whatsapp:'Studio WhatsApp · country code and digits only',email:'Studio email',instagram:'Instagram link',facebook:'Facebook link',whatsappUrl:'WhatsApp link (optional)',location:'Contact page location',headline:'Home heading',intro:'Home introduction',...labels}
@@ -153,7 +170,7 @@ function overview(){
 }
 function draw(){
  if(!data){m.innerHTML=`<div class="signin"><div><form id="login"><small>Flow with Shey &nbsp; / &nbsp; Studio</small><h1>Hi Shey,</h1><h2>How are you feeling today?</h2><p>Take a breath, then let’s look at your day.</p><label>Password<input name="password" type="password" autocomplete="current-password" required></label><output role="alert"></output><button>Sign in →</button><a href="/">Back to website</a></form></div><img src="/login-photo/admin" alt=""></div>`;return}
- const panels={Services:pagePanel,Pricing:pagePanel,'About Shey':pagePanel,'Workshops and Retreats':eventPanel,'Page photos':photoPanel,'Zoom & calendar':meeting,Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
+ const panels={'Booking emails':emailPanel,Services:pagePanel,Pricing:pagePanel,'About Shey':pagePanel,'Workshops and Retreats':eventPanel,'Page photos':photoPanel,'Zoom & calendar':meeting,Overview:overview,Schedule:schedule,Requests:requests,'Website settings':settings,Logos:branding,Tutorial:tutorial}
  m.innerHTML=`<div class="between studio"><h3>Flow <i>with</i> Shey</h3><a href="/studio/">Mobile app ↗</a><a href="/" target="_blank">View site ↗︎</a><button class="light" data-a="out">Sign out</button></div><div class="workspace"><aside>${tabs.map(t=>`<button class="${t===tab?'':'light'}" data-a="${t}">${t}${t==='Requests'?' ('+data.requests.filter(r=>r.status==='Pending').length+')':''}</button>`).join('')}</aside><div class="panel"><small>Studio dashboard</small><h2>${tab==='Overview'?'Hi Shey':tab}</h2><output role="status"></output>${!data.settings.whatsapp&&!data.settings.email?'<p class="warm">Bookings paused. Add a contact in Website settings.</p>':''}${panels[tab]()}</div></div>`
 }
 function meeting(){
@@ -306,6 +323,16 @@ m.onchange=e=>{if(e.target.id==='date'){date=e.target.value;draw()}}
 m.onclick=async e=>{
  const {a,id}=e.target.closest("[data-a]")?.dataset||{}
  if(!a)return
+ if(a==='emailTest'){
+  const output=m.querySelector('#testResult')
+  const button=e.target.closest('button')
+  button.disabled=true
+  output.textContent='Sending test…'
+  try{await post('email-test',{});output.textContent='Resend accepted the test. Check your studio inbox and spam folder.'}
+  catch(err){output.textContent=err.message}
+  finally{button.disabled=false}
+  return
+ }
  if(a==='content')return contentAction(e.target.closest('[data-op]').dataset.op,id)
  if(a==='delSession'){
   if(confirm('Delete this session from Schedule, Services and Pricing (where listed)? This cannot be undone. Sessions with active bookings cannot be deleted.'))save({action:'delete',id})
@@ -352,9 +379,9 @@ m.onclick=async e=>{
 draw()
 if(data)new EventSource('/live').onmessage=async e=>{
  if(+e.data<=data.version)return
- if(dlg.open||['Website settings','Logos','Zoom & calendar','Page photos',...Object.keys(editors)].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
+ if(dlg.open||['Website settings','Logos','Zoom & calendar','Page photos','Booking emails',...Object.keys(editors)].includes(tab)){m.querySelector('output').textContent='New activity. Open Requests after saving.';return}
  const latest=await (await fetch('/manage')).json()
  if(!latest)return location.reload()
- if(!dlg.open&&!['Website settings','Logos','Zoom & calendar','Page photos',...Object.keys(editors)].includes(tab)&&latest.version>data.version){data=latest;draw()}
+ if(!dlg.open&&!['Website settings','Logos','Zoom & calendar','Page photos','Booking emails',...Object.keys(editors)].includes(tab)&&latest.version>data.version){data=latest;draw()}
 }
 setInterval(()=>{if(data&&tab==='Overview'&&!dlg.open&&!document.hidden)draw()},60000)

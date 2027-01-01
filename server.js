@@ -1,3 +1,4 @@
+import {emailSetup,testEmail} from './email.js'
 import {initialContent,changeContent} from './content.js'
 import {studioPush} from './push.js'
 import {calendar,bookingPage} from './calendar.js'
@@ -90,7 +91,7 @@ function publishSlot(x){
  if(!state.settings.showFormat)safe.mode=''
  return safe
 }
-function adminData(){return {...state,channels}}
+function adminData(){return {...state,channels,emailSetup}}
 
 setInterval(()=>{for(const r of clients)r.write(': pulse\n\n')
  for(const m of [sessions,rates])for(const [k,v] of m)if(v.until<Date.now())m.delete(k)
@@ -206,6 +207,13 @@ http.createServer(async(req,res)=>{
    return send({ticket:'/booking/'+r.ticket,confirmed:immediate,ref:id.slice(0,8),link:!channels.whatsapp&&prefs.whatsapp?'https://wa.me/'+prefs.whatsapp+'?text='+encodeURIComponent(message):''})
   }
   check(auth,'Please sign in again.',401)
+  if(path==='/email-test'){
+   check(channels.email&&validEmail(state.settings.email),'Complete the email setup first.')
+   check(!rates.has('test-email')||rates.get('test-email').until<=Date.now(),'Please wait a minute before testing again.',429)
+   rates.set('test-email',{until:Date.now()+60000})
+   await testEmail(state.settings.email)
+   return send({accepted:true})
+  }
   if(path==='/logout'){sessions.delete(token);if(b.endpoint)push.remove(b.endpoint);return send(true)}
   if(path==='/studio/push'){
    if(b.action==='subscribe')push.subscribe(b.subscription)
